@@ -117,18 +117,21 @@
 
         <!-- CLIK specific MAV_CMD entries added to those found in common.xml and military.xml-->
         <enum name="MAV_CMD">
-            <entry value="53900" name="MAV_CMD_CLIK_INIT_SET_IDS" command="true">
-                <description>Send an initialization command</description>
-                <param index="1" label="System ID" minValue="1" maxValue="255" decimalPlaces="0" increment="1">System identifer value to set.</param>
-                <param index="2" label="Component ID" minValue="1" maxValue="255" decimalPlaces="0" increment="1">Component identifer value to set.</param>
-            </entry>
-            <entry value="53901" name="MAV_CMD_CLIK_INIT_START" command="true">
-                <description>Start the payload with the assigned identifier values</description>
-            </entry>
-            <entry value="53902" name="MAV_CMD_CLIK_PWR_SET" command="true">
-                <description>Send a power command</description>
-                <param index="1" label="chan_id" minValue="1" decimalPlaces="0" increment="1">Channel to command. 0 for master power.</param>
+            <entry value="53900" name="MAV_CMD_DO_CLIK_PWR_SET" command="true">
+                <description>Sends a power command to a CLIK platform's payload channel</description>
+                <param index="1" label="Channel" minValue="0" decimalPlaces="0" increment="1">Channel to command. 0 for master power.</param>
                 <param index="2" label="Command" enum="CLIK_POWER_CMD">Power command</param>
+            </entry>
+            <entry value="53901" name="MAV_CMD_DO_CLIK_PWR_SET_CURRENT_LIMIT" command="true">
+                <description>Configures a CLIK platform's payload channel to a given current limit</description>
+                <param index="1" label="Channel" minValue="0" decimalPlaces="0" increment="1">Channel to command. 0 for master power.</param>
+                <param index="2" label="Current Limit" units="A" minValue="0" decimalPlaces="1">Current limit</param>
+            </entry>
+            <entry value="53902" name="MAV_CMD_DO_SAFETY_ENABLE" command="true">
+                <description>Enable a Safety Consumer</description>
+            </entry>
+            <entry value="53903" name="MAV_CMD_DO_SAFETY_DISABLE" command="true">
+                <description>Disable a Safety Consumer</description>
             </entry>
         </enum>
     </enums>
