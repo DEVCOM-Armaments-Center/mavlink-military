@@ -107,43 +107,6 @@ flowchart LR
 ```
 ## Payload Initialization
 
-A Payload can be dynamically added and removed from a platform. This poses a problem for MAVLink as all components on a MAVLink data bus are required to have a unique combination of System and Component identifiers. CLIK addresses this issue by assigning identifiers at payload power on. 
-
-The state diagram below shows the behavior of a CLIK payload data interface on power up. When initially powered on it enters an INIT state where it identifies itself using the Heartbeat Protocol as described above but with a fixed System Identifier set to 1 and Component Identifier set to MAV_COMP_ID_USER1 (25). While in the INIT state the payload only implements the heartbeat and command protocol. The  [`MAV_CMD_CLIK_INIT_SET_IDS`](../messages/clik.md#MAV_CMD_CLIK_INIT_SET_IDS) command is used by the platform to set the payload's system and component identifiers. The first value set is always used as the identifiers for the Payload Manager. The platform continues to send additional unique identifier values. The payload indicates successful assignment by returning MAV_RESULT_ACCEPTED as the MAV_RESULT. Once all required identifiers have been assigned the payload indicates this by returning MAV_RESULT_TEMPORARILY_REJECTED. Invalid identifier values result in a MAV_RESULT_DENIED response. The payload also accepts the SETUP_SIGNING cmd to configure it message signing key. Once configuration of the payload is completed the [`MAV_CMD_CLIK_INIT_START`](../messages/clik.md#MAV_CMD_CLIK_INIT_START) command is issued by the platform to beging normal payload operations. The Payload returns MAV_RESULT_ACCEPTED or MAV_RESULT_TEMPORARILY_REJECTED if the payload has not yet been fully configured. Once the Start command is accepted the payload transitions to its ACTIVE state.
-
-```mermaid
-stateDiagram-v2
-    direction LR
-    [*] --> INIT: Power On
-    INIT --> [*]: Power Off
-    INIT --> ACTIVE: Start Cmd Accepted
-    ACTIVE --> [*]: Power Off
-```
-
-The state diagram below shows the behavior of a platform payload channel's data interface. A platform implements one or more channels to communicate with paired payloads and each channel implements its own independant instance of this state machine. Once a channel has detected the presence of a mated payload and supplied it with power it enters its PAYLOAD_INIT state. In this state it listens for the payloads INIT state heartbeat. The channel can then configure and startthe payload. Once the command to start has been sent and confirmed the platform implements the typical MAVLink data bus functions and sets its state to PAYLOAD_ACTIVE. A platform may decide to transition to a PAYLOAD_UNRESPONSIVE state if no heartbeat is received after a period of time. If it becomes necessary to assign new identifiers the platform channel must cycle power to the payload to reset it back to its INIT state.
-
-```mermaid
-stateDiagram-v2
-    direction LR
-    [*] --> Channel[1..n]: Power On
-    state Channel[1..n] {
-        
-        PAYLOAD_NOT_DETECTED --> PAYLOAD_DETECTED: Payload Sensed
-        PAYLOAD_DETECTED --> PAYLOAD_NOT_DETECTED: Payload Not Sensed
-        PAYLOAD_DETECTED --> _ : Payload Powered On
-        _ --> PAYLOAD_DETECTED : Payload Powered Off
-        _ --> PAYLOAD_NOT_DETECTED : Payload Not Sensed / PowerOff()
-        state _ {
-            direction LR
-            [*] --> PAYLOAD_INIT
-            PAYLOAD_INIT --> PAYLOAD_ACTIVE: Start Cmd
-            PAYLOAD_INIT --> PAYLOAD_UNRESPONSIVE: No heartbeat detected
-        }
-    }
-    Channel[1..n] --> [*]: Power Off
-```
-## Payload Initialization
-
 A Payload can be dynamically added and removed from a platform. This poses a problem for payloads which require additional configuration prior to becoming active or for payloads which support . The Payload Initialization Protocol addresses this issue by acting as a lightweight bootstrapping interface for identifying protocol support and performing any configuration steps necessary to bring a given protocol online.
 
 A Payload may be designed to support multiple protocols. It may also support instances of protocols on different interfaces. Which protocols are supported and where they are made available is dependent on the application and the selected Payload Interface Type.
