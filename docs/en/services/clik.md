@@ -142,3 +142,109 @@ stateDiagram-v2
     }
     Channel[1..n] --> [*]: Power Off
 ```
+## Payload Initialization
+
+A Payload can be dynamically added and removed from a platform. This poses a problem for payloads which require additional configuration prior to becoming active or for payloads which support . The Payload Initialization Protocol addresses this issue by acting as a lightweight bootstrapping interface for identifying protocol support and performing any configuration steps necessary to bring a given protocol online.
+
+A Payload may be designed to support multiple protocols. It may also support instances of protocols on different interfaces. Which protocols are supported and where they are made available is dependent on the application and the selected Payload Interface Type.
+
+The state diagram below shows the behavior of a CLIK payload data interface on power up. When initially powered on it enters an INIT state where it implements the initialization protocol defined in this section. Once the data interface has been configured and a valid Protocol Enable Cmd has been received the data interface transitions to its ACTIVE state where it implements the selected protocol. Note that while a data interface may support multiple instances of a protocol it only implements one instance of the initialization protocol. For example, a serial port data interface may be the endpoint for multiple MAVLink components, but while in the INIT state it uses a single initialization instance for configuration. Specific data interfaces and details for connecting to the Payload Initialization Protocol are defined in their respective CLIK Payload Interface Type documents of the CLIK Design Standard.
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    [*] --> INIT: Power On
+    INIT --> [*]: Power Off
+    INIT --> ACTIVE: Protocol Enable Cmd Accepted
+    ACTIVE --> [*]: Power Off
+```
+
+The state diagram below shows the behavior of a platform channel's payload data interface. A platform implements one or more channels to communicate with paired payloads. Each channel implements its own independant instance of this state machine. Once a platform channel has detected the presence of a mated payload and supplied it with power it enters its PAYLOAD_INIT state. In this state it periodically queries the payload to determine what protocol(s) it implements. The platform can then configure and enable, if applicable, the target protocol. Once the command to enable the protocol has been sent and confirmed the platform implements the selected protocol to sets its state to PAYLOAD_ACTIVE. If a payload is unresponsive it enters the PAYLOAD_UNRESPONSIVE state. It is at the developers discretion if/how additional attempts are made. If it is necessary to change to a different protocol the platform channel must cycle power to the payload to reset it back to its INIT state.
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    [*] --> Channel[1..n]: Power On
+    state Channel[1..n] {
+        
+        PAYLOAD_NOT_DETECTED --> PAYLOAD_DETECTED: Payload Sensed
+        PAYLOAD_DETECTED --> PAYLOAD_NOT_DETECTED: Payload Not Sensed
+        PAYLOAD_DETECTED --> _ : Payload Powered On
+        _ --> PAYLOAD_DETECTED : Payload Powered Off
+        _ --> PAYLOAD_NOT_DETECTED : Payload Not Sensed / PowerOff()
+        state _ {
+            direction LR
+            [*] --> PAYLOAD_INIT
+            PAYLOAD_INIT --> PAYLOAD_ACTIVE: Protocol Enable Cmd
+            PAYLOAD_INIT --> PAYLOAD_UNRESPONSIVE: No responses received
+        }
+    }
+    Channel[1..n] --> [*]: Power Off
+```
+
+
+### Initialization Protocol
+
+A simple protocol is implemented to perform initialization. A single start of frame byte is used to indicate the start of the message and a CRC is appended to the end using the MAVLink 16bit algorithm. A single shared message is utilized for both the platform command to a payload and its response. 
+
+| Byte |    Data Type    |     Description                         |
+| ---- | --------------- | --------------------------------------- |
+| 1    | Start of Frame  | Fixed value of 0xAA hexadecimal.        |
+| 2    | Protocol        | Protocol type <br> 0x00 - Core (common to all) <br> 0x01 - MAVLink 2  |
+| 3    | REQ/RES         | Platform Request. Payload Response.     |
+| 4    | Parameter 1     | Command/Result specific parameter 1     |
+| 5    | Parameter 2     | Command/Result specific parameter 2     |
+| 6    | Parameter 3     | Command/Result specific parameter 3     |
+| 7    | Parameter 4     | Command/Result specific parameter 4     |
+| 8    | CRC LSB         | LSB of CRC for bytes 1 through 7.       |
+| 9    | CRC MSB         | MSB of CRC for bytes 1 through 7.       |
+
+
+All Payload Initialization Message transactions are executed as a request/response pattern with the platform sending a request to the payload and the payload returning a response. Messages with an invalid CRC are silently discarded. Accepted messages received by a payload are responded to with matching Protocol and REQ/RES fields and Parameter fields set as indicated by the message. A rejected message is indicated by setting the Protocol field to 0x00 and the REQ/RES field to the appropriate error code from the table below.
+
+|         Error        | REQ/RES Value |
+| -------------------- | ------------- |
+| Unsupported Protocol |  0xC0         |
+| Unsupported Command  |  0xC1         |
+| Invalid Parameter    |  0xC2         |
+| Not fully configured |  0xC3         |
+| Interface Unavailable|  0xC4         |
+| Instance not used    |  0xC5         |
+
+### Core Commands
+
+The core message set implements the basic functions that all CLIK payloads must support while in the initialization state. These messages determine what protcols are available and enable activation of the desired protocol.
+
+|    Command Name      | REQ/RES Value |
+| -------------------- | ------------- |
+| Protocol Type Count  |  0x00         |
+| Protocol Definition  |  0x01         |
+| Set Platform Channel |  0x02         |
+| Protocol Enable      |  0x03         |
+
+The **Protocol Type Count** message retrieves the number of protocol types supported by the payload on the current interface. The request message contains no parameters. The response message populates Parameter 1 with the number of types supported by the payload on the current interface.
+
+The **Protocol Definition** message retrieves the definition for a selected ayload supported protocol type. The request message populates Parameter 1 with an identifier. A payload assigns each supported protocol type a unique identifier starting at 1 and incrementing sequentially. The response message populates Parameter 1 with the requested instance identifier. Param 2 is set with the protocol code as defined by the Protocol field of the Payload Initialization message. Parameters 3 and 4 are reserved for use by the indicated protocol type.
+
+The **Set Platform Channel** message tells the payload what platform channel it is assigned to. The request message populates Parameter 1 with the platform channel and the response returns no parameters. This data is provided to the payload so it is available for future reporting, if needed, by its other supported protocols.
+
+The **Protocol Enable** message enables the protocol indicated by the identifier set in Param 1. Once the protocol is activated the Initialization Protocol is no longer supported and control is transfered to the indicated protocol.
+
+### MAVLink Initialization Commands
+
+MAVLink requires that every device on a MAVLink bus be assigned a unique combination of System ID and Component ID. The expectation is that all devices on a Platform share a common System ID. While MAVLink provides guidance on how components can determine the System ID it does not define any mechanisms to dynamically assign Component IDs. The MAVLink Initialization messages described here provide the means to set those IDs prior to enabling communication.
+
+A CLIK platform stores a reserved pool of Component IDs to assign to mounted Payloads. MAVLink supports payloads implementing multiple MAVLink interfaces so a platform must reserve more identifiers than just its channel count to support this. The platform incrementally assigns identifiers until the payload indicates that all instances are assigned. At this point the payload data interface, and all its MAVLink components, can be enabled via the Payload Enable request.
+
+
+|    Command Name         | REQ/RES Value |
+| ----------------------- | ------------- |
+| MAVLink Component Count |  0x00         |
+| MAVLink Get Identifiers |  0x01         |
+| MAVLink Set Identifiers |  0x02         |
+
+The **MAVLink Component Count** message retrieves the number of MAVLink component instances supported by the payload. The request message contains no parameters. The response message populates Parameter 1 with the number of MAVLink components the payload implements.
+
+The **MAVLink Get Identifiers** message retrieves the system and component identifiers for a selected payload MAVLink component. The request message populates Parameter 1 with an instance value. A payload assigns each MAVLink component with an instance value starting at 1 and incrementing sequentially. The response message populates Parameter 1 with the requested instance identifier. Param 2 is set with the current system identifier and Param 3 is set with the current component identifier.
+
+The **MAVLink Set Identifiers** message sets the system and component identifiers for a selected Payload MAVLink component. The request message populates Parameter 1 with an instance value, Parameter 2 with the desired system identifier, and Parameter 3 with the desired component identifier. The response message populates Parameter 1 with the requested instance identifier, Parameter 2 with the current system identifier, and Parameter 3 with the current component identifier.
