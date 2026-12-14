@@ -67,8 +67,23 @@
             <entry value="4" name="CLIK_HEALTH_DAMAGED"><description>A failure is preventing operational use and maintenance is required</description></entry>
         </enum>
 
+        <enum name="CLIK_SERVICE_FLAGS" bitmask="true">
+            <description>Indicates which options a payload module supports.</description>
+            <entry value="1" name="CLIK_SERVICE_FLAGS_PARAMS"><description>Implements the parameter protocol service.</description></entry>
+            <entry value="2" name="CLIK_SERVICE_FLAGS_CAMERA"><description>Implements the camera protocol v2 service.</description></entry>
+            <entry value="4" name="CLIK_SERVICE_FLAGS_GIMBAL"><description>Implements the gimbal protocol v2 service.</description></entry>
+            <entry value="8" name="CLIK_SERVICE_FLAGS_DISTANCE"><description>Implements the DISTANCE_SENSOR message.</description></entry>
+            <entry value="16" name="CLIK_SERVICE_FLAGS_EVENTS"><description>Implements the events interface service.</description></entry>
+            <entry value="32" name="CLIK_SERVICE_FLAGS_GRIPPER"><description>Implements the MAV_CMD_DO_GRIPPER command.</description></entry>
+            <entry value="64" name="CLIK_SERVICE_FLAGS_PARACHUTE"><description>Implements the MAV_CMD_DO_PARACHUTE command.</description></entry>
+            <entry value="128" name="CLIK_SERVICE_FLAGS_STORAGE"><description>Implements the STORAGE_INFORMATION message.</description></entry>
+            <entry value="256" name="CLIK_SERVICE_FLAGS_WINCH"><description>Implements the MAV_CMD_DO_WINCH command.</description></entry>
+            <entry value="512" name="CLIK_SERVICE_FLAGS_MAVFTP"><description>Implements the MAVLink FTP service.</description></entry>
+            <entry value="1024" name="CLIK_SERVICE_FLAGS_ESAD"><description>Implements the MAVLink Military ESAD messages.</description></entry>
+        </enum>
+
         <enum name="CLIK_FUNCTION_FLAGS" bitmask="true">
-            <description>Indicates which options features a function supports.</description>
+            <description>Indicates which option features a function supports.</description>
             <entry value="1" name="CLIK_FUNCTION_FLAGS_ENABLE"><description>The function accepts enable commands.</description></entry>
             <entry value="2" name="CLIK_FUNCTION_FLAGS_DISABLE"><description>The function accepts disable commands.</description></entry>
             <entry value="4" name="CLIK_FUNCTION_FLAGS_ACTIVATE"><description>The function accepts activate commands.</description></entry>
@@ -82,7 +97,7 @@
 
         <enum name="CLIK_FUNCTION_BEHAVIOR">
             <description>Indicated behavior implemented by a function.</description>
-            <entry value="0" name="CLIK_FUNCTION_BEHAVIOR_NONE"><description>No Payload connected</description></entry>
+            <entry value="0" name="CLIK_FUNCTION_BEHAVIOR_VENDOR_DEFINED"><description>Behavior is defined by the vendor. Controlling software needs to be aware of vendor specific behavior.</description></entry>
              <!-- TODO Add new behaviors. Dropper. Etc. tied to explicitly defined state machines -->
         </enum>
 
@@ -99,19 +114,17 @@
             <description>Indicates current state of a function.</description>
             <entry value="0" name="CLIK_FUNCTION_STATE_UNKNOWN"><description>Function is in an unknown state</description></entry>
             <entry value="1" name="CLIK_FUNCTION_STATE_UNAVAILABLE"><description>Function is not available for use.This would most often be due to a failure.</description></entry>
-            <entry value="1" name="CLIK_FUNCTION_STATE_NOT_READY"><description>Function is not ready to be used but should be able to enter the Ready state if conditions are met. For example, waiting for a GPS signal.</description></entry>
-            <entry value="1" name="CLIK_FUNCTION_STATE_READY"><description>Function is ready to be enabled</description></entry>
-            <entry value="1" name="CLIK_FUNCTION_STATE_ENABLED"><description>Function is enabled for further operation.</description></entry>
-            <entry value="2" name="CLIK_FUNCTION_STATE_ARMING"><description>Function is transitioning to an Armed state (May not be safe).</description></entry>
-            <entry value="3" name="CLIK_FUNCTION_STATE_ARMED"><description>Function is armed and ready to be activated.</description></entry>
-            <entry value="3" name="CLIK_FUNCTION_STATE_DISARMING"><description>Function is transitioning out of the Armed state (May not be safe).</description></entry>
-            <entry value="4" name="CLIK_FUNCTION_STATE_ACTIVATING"><description>Function activation is in progress.</description></entry>
-            <entry value="5" name="CLIK_FUNCTION_STATE_ACTIVE"><description>Function is active. A continuous function remains in this state until deactivation or failure.</description></entry>
-            <entry value="6" name="CLIK_FUNCTION_STATE_DEACTIVATING"><description>Function transitioning out of its active state.</description></entry>
-            <entry value="7" name="CLIK_FUNCTION_STATE_COMPLETED"><description>Function has completed its action. Typically upon exhaustion of resource</description></entry>
+            <entry value="2" name="CLIK_FUNCTION_STATE_NOT_READY"><description>Function is not ready to be used but should be able to enter the Ready state if conditions are met. For example, waiting for a GPS signal.</description></entry>
+            <entry value="3" name="CLIK_FUNCTION_STATE_READY"><description>Function is ready to be enabled</description></entry>
+            <entry value="4" name="CLIK_FUNCTION_STATE_ENABLED"><description>Function is enabled for further operation.</description></entry>
+            <entry value="5" name="CLIK_FUNCTION_STATE_ARMING"><description>Function is transitioning to an Armed state (May not be safe).</description></entry>
+            <entry value="6" name="CLIK_FUNCTION_STATE_ARMED"><description>Function is armed and ready to be activated.</description></entry>
+            <entry value="7" name="CLIK_FUNCTION_STATE_DISARMING"><description>Function is transitioning out of the Armed state (May not be safe).</description></entry>
+            <entry value="8" name="CLIK_FUNCTION_STATE_ACTIVATING"><description>Function activation is in progress.</description></entry>
+            <entry value="9" name="CLIK_FUNCTION_STATE_ACTIVE"><description>Function is active. A continuous function remains in this state until deactivation or failure.</description></entry>
+            <entry value="10" name="CLIK_FUNCTION_STATE_DEACTIVATING"><description>Function transitioning out of its active state.</description></entry>
+            <entry value="11" name="CLIK_FUNCTION_STATE_COMPLETED"><description>Function has completed its action. Typically upon exhaustion of resource</description></entry>
         </enum>
-
-        <!-- TODO Extend PAYLOAD_FUNCTION_TYPE and PAYLOAD_CATEGORY -->
 
         <!-- CLIK specific MAV_CMD entries added to those found in common.xml and military.xml-->
         <enum name="MAV_CMD">
@@ -137,39 +150,49 @@
     <messages>
         <message id="53900" name="CLIK_PLATFORM_INFO">
             <description>CLIK Platform information.</description>
-            <field type="uint32_t" name="time_boot_ms" units="ms">Timestamp (time since boot).</field>
-            <field type="uint8_t" name="safety_enable" enum="CLIK_SAFETY">State of safety enable signal</field>
-            <field type="uint8_t" name="safety_execute" enum="CLIK_SAFETY">State of safety execute signal</field>
-            <field type="float" name="voltage_in" units="V" invalid="NaN">Voltage measurement as received from platform</field>
-            <field type="float" name="current_in" units="V" invalid="NaN">Current measured as received from platform</field>
-            <field type="float" name="voltage_out" units="V" invalid="NaN">Voltage measurement as supplied to CLIK Payload(s)</field>
-            <field type="float" name="current_out" units="A" invalid="NaN">Current measured supplied to CLIK Payload(s)</field>
-            <field type="uint8_t" name="payloads_connected">Number of Payloads currently connected</field>
-            <field type="uint8_t" name="output_power_state" enum="CLIK_POWER_STATE">State of output power circuit</field>
+            <field type="uint8_t" name="num_channels">Number of payload channels supported</field>
+            <field type="float" name="continuous_power_output" units="W" invalid="NaN">Continuous power available to payloads in Watts</field>
+            <field type="float" name="peak_power_output" units="W" invalid="NaN">Peak power available to payloads in Watts</field>
+            <field type="uint16_t" name="peak_power_duration" units="ms">Duration of peak power output in milliseconds</field>
+            <field type="float" name="voltage_output_upper" units="V" invalid="NaN">Output voltage upper limit</field>
+            <field type="float" name="voltage_output_lower" units="V" invalid="NaN">Output voltage lower limit</field>
         </message>
 
-        <message id="53901" name="CLIK_PAYLOAD_INFO">
+        <message id="53901" name="CLIK_PLATFORM_CHAN_INFO">
+            <description>CLIK Platform channel information.</description>
+            <field type="uint8_t" name="channel_id">Platform channel identifier</field>
+            <field type="char[16]" name="label">Identifying label for channel as marked on the platform. Needs to be zero terminated.</field>
+            <field type="char[64]" name="location">Location of the channel interface on the platform. Needs to be zero terminated.</field>
+            <field type="float" name="max_current_limit" units="A" invalid="NaN">Indicates the channel maximum current limit in Amps</field>
+        </message>
+
+        <message id="53902" name="CLIK_PAYLOAD_INFO">
             <description>CLIK payload information.</description>
             <field type="uint8_t" name="channel_id">Platform channel identifier this payload is mounted to</field>
             <field type="uint8_t" name="payload_category" enum="PAYLOAD_CATEGORY">Broad category of the payload.</field>
             <field type="char[16]" name="label">Short name to show for payload. Needs to be zero terminated.</field>
             <field type="char[64]" name="description">Plain-language description of the payload. Needs to be zero terminated.</field>
-            <field type="uint16_t" name="module_count">Number of modules this payload implements. A module is defined as an entity with an independant MAVLink interface. A payload is required to have at least one base module.</field>      
+            <field type="uint16_t" name="module_count">Number of modules this payload implements. A module is defined as an entity with an independant MAVLink interface. A payload is required to have at least one base module which owns this message.</field>      
+            <field type="float" name="avg_power_draw" units="W" invalid="NaN">Average power consumption of payload in Watts</field>
+            <field type="float" name="peak_power_draw" units="W" invalid="NaN">Peak power consumption of payload in Watts</field>
+            <field type="uint16_t" name="peak_power_duration" units="ms">Duration of peak power consumption of payload in milliseconds</field>
+            <field type="float" name="max_mass" units="g" invalid="NaN">Maximum weight in grams</field>
         </message>
 
-        <message id="53902" name="CLIK_PAYLOAD_MODULE_INFO">
+        <message id="53903" name="CLIK_PAYLOAD_MODULE_INFO">
             <description>CLIK payload module information.</description>
+            <field type="uint8_t" name="channel_id">Platform channel identifier this payload module communicates through</field>
             <field type="uint16_t" name="module_id">Module identifier. Modules within a payload always start at 1 and increment sequentially</field>
             <field type="char[16]" name="label">Short name to show for module. Needs to be zero terminated.</field>
-            <field type="char[16]" name="service">Name of existing service, if implemented, such as camera, gimbal-v2, etc. Needs to be zero terminated. If not a service set all to 0.</field>
+            <field type="uint32_t" name="service_flags" enum="CLIK_SERVICE_FLAGS">Optional services that a payload module may support.</field>
             <field type="uint8_t" name="target_system">System ID of module</field>
             <field type="uint8_t" name="target_component">Component ID of module</field>
             <field type="uint16_t" name="function_count">Number of functions this module implements</field>
         </message>
 
-        <message id="53903" name="CLIK_PAYLOAD_FUNCTION_INFO">
+        <message id="53904" name="CLIK_PAYLOAD_FUNCTION_INFO">
             <description>CLIK payload function information.</description>
-            <field type="uint16_t" name="function_id">Function identifier. Functions within a payload module always start at 1 and increment sequentially</field>
+            <field type="uint16_t" name="function_id" instance="true">Function identifier. Functions within a payload module always start at 1 and increment sequentially.</field>
             <field type="uint16_t" name="function_type" enum="PAYLOAD_FUNCTION_TYPE">Standardized purpose of this function. Zero means unknown.</field>
             <field type="char[16]" name="label">Short name to show for function. Needs to be zero terminated.</field>
             <field type="char[64]" name="description">Plain-language description of the payload. Needs to be zero terminated.</field>
@@ -178,29 +201,37 @@
             <field type="uint16_t" name="function_pattern" enum="CLIK_FUNCTION_PATTERN">Indicates what explicitly defined behavior is implemented by this function. Zero means none.</field>
         </message>
 
-        <message id="53904" name="CLIK_PAYLOAD_STATUS">
+        <message id="53905" name="CLIK_PAYLOAD_STATUS">
             <description>CLIK payload state.</description>
             <field type="uint32_t" name="time_boot_ms" units="ms">Timestamp (time since boot).</field>
             <field type="uint16_t" name="health" enum"CLIK_PAYLOAD_HEALTH">Current health of the payload</field>
-            <field type="float" name="mass" units="g">Current payload mass in grams.</field>
-            <field type="uint16_t" name="cg_offset_x" units="mm">Current center of gravity offset along +X axis in millimeters.</field>
-            <field type="uint16_t" name="cg_offset_y" units="mm">Current center of gravity offset along +Y axis in millimeters.</field>
-            <field type="uint16_t" name="cg_offset_z" units="mm">Current center of gravity offset along +Z axis in millimeters.</field>
             <field type="uint8_t" name="safety_enable" enum="CLIK_SAFETY">State of safety enable signal</field>
             <field type="uint8_t" name="safety_execute" enum="CLIK_SAFETY">State of safety execute signal</field>
+            <field type="float" name="mass" units="kg">Current payload mass in kilograms.</field>
+            <field type="int16_t" name="cg_offset_x" units="mm">Current center of gravity offset along +X axis in millimeters.</field>
+            <field type="int16_t" name="cg_offset_y" units="mm">Current center of gravity offset along +Y axis in millimeters.</field>
+            <field type="int16_t" name="cg_offset_z" units="mm">Current center of gravity offset along +Z axis in millimeters.</field>
+            <field type="int32_t" name="inertia_xx" units="gcm^2">Ixx of the Inertial Tensor matrix.</field>
+            <field type="int32_t" name="inertia_yy" units="gcm^2">Iyy of the Inertial Tensor matrix.</field>
+            <field type="int32_t" name="inertia_zz" units="gcm^2">Izz of the Inertial Tensor matrix.</field>
+            <field type="int32_t" name="inertia_xy" units="gcm^2">Ixy of the Inertial Tensor matrix.</field>
+            <field type="int32_t" name="inertia_xz" units="gcm^2">Ixz of the Inertial Tensor matrix.</field>
+            <field type="int32_t" name="inertia_yz" units="gcm^2">Iyz of the Inertial Tensor matrix.</field>
         </message>
 
-        <message id="53905" name="CLIK_PAYLOAD_FUNCTION_STATUS">
+        <message id="53906" name="CLIK_PAYLOAD_FUNCTION_STATUS">
             <description>CLIK payload function state.</description>
             <field type="uint32_t" name="time_boot_ms" units="ms">Timestamp (time since boot).</field>
-            <field type="uint16_t" name="function_id">Function identifier. Functions within a payload module always start at 1 and increment sequentially</field>
+            <field type="uint8_t" name="channel_id">Platform channel identifier the payload module which owns this function communicates through</field>
+            <field type="uint16_t" name="module_id">Module identifier which owns this function</field>
+            <field type="uint16_t" name="function_id">Identifier of this function</field>
             <field type="uint16_t" name="state" enum"CLIK_FUNCTION_STATE">Current function state</field>
             <field type="uint8_t" name="safety_enable" enum="CLIK_SAFETY">State of safety enable signal</field>
             <field type="uint8_t" name="safety_execute" enum="CLIK_SAFETY">State of safety execute signal</field>
             <!-- Ideas: Arm Inhibits; Fire Inhibits. Bitmasked values indicating what is preventing a function from arming/activating. Behavior defined.-->
         </message>
 
-        <message id="53906" name="CLIK_PLATFORM_STATUS">
+        <message id="53907" name="CLIK_PLATFORM_STATUS">
             <description>CLIK Platform status data.</description>
             <field type="uint32_t" name="time_boot_ms" units="ms">Timestamp (time since boot).</field>
             <field type="uint8_t" name="safety_enable" enum="CLIK_SAFETY">State of safety enable signal</field>
@@ -213,18 +244,20 @@
             <field type="uint8_t" name="output_power_state" enum="CLIK_POWER_STATE">State of output power circuit</field>
         </message>
 
-        <message id="53907" name="CLIK_PLATFORM_CHAN_STATUS">
+        <message id="53908" name="CLIK_PLATFORM_CHAN_STATUS">
             <description>CLIK Platform Channel status data.</description>
             <field type="uint8_t" name="chan_id" instance="true">Platform channel identifier</field>
             <field type="uint8_t" name="safety_enable" enum="CLIK_SAFETY">State of safety enable signal</field>
             <field type="uint8_t" name="safety_execute" enum="CLIK_SAFETY">State of safety execute signal</field>
             <field type="float" name="voltage_out" units="V" invalid="NaN">Voltage measured on output of the channel</field>
+            <field type="float" name="current_limit" units="A" invalid="NaN">Indicates the configured current limit in Amps</field>
             <field type="float" name="current_out" units="A" invalid="NaN">Current measured on output of the channel</field>
             <field type="uint8_t" name="payload_comm_state" enum="CLIK_PLATFORM_CHAN_PAYLOAD_STATE">Indicates if a payload is detected and what its state is</field>
             <field type="uint8_t" name="payload_power_state" enum="CLIK_POWER_STATE">State of output power circuit</field>
+            
         </message>
 
-        <message id="53908" name="SAFETY_STATUS">
+        <message id="53909" name="SAFETY_STATUS">
             <description>CLIK Safety device status data.</description>
             <field type="uint32_t" name="time_boot_ms" units="ms">Timestamp (time since boot).</field>
             <field type="uint8_t" name="safety_enable" enum="CLIK_SAFETY">State of safety enable signal</field>
@@ -236,13 +269,13 @@
             <field type="uint8_t" name="enabled">0: Not enabled, 1: Enabled</field>
         </message>
 
-        <message id="53909" name="SAFETY_DIAGNOSTICS">
+        <message id="53910" name="SAFETY_DIAGNOSTICS">
             <description>CLIK Safety device diagnostic messages.</description>
             <field type="char[120]" name="newest_msg">Most recent diagnostic message.</field>
             <field type="char[120]" name="second_newest_msg">Second most recent diagnostic message.</field>
         </message>
 
-        <message id="53910" name="SAFETY_REQUEST_SPDU">
+        <message id="53911" name="SAFETY_REQUEST_SPDU">
             <description>CLIK Safety Consumer request message to Safety Provider.</description>
             <field type="uint32_t" name="safety_consumer_id">Identifier of the Safety Consumer.</field>
             <field type="uint32_t" name="monitoring_number">Rolling sequence number sent to Producer.</field>
@@ -251,7 +284,7 @@
             <field type="uint8_t" name="target_component">Component ID</field>
         </message>
 
-        <message id="53911" name="SAFETY_RESPONSE_SPDU">
+        <message id="53912" name="SAFETY_RESPONSE_SPDU">
             <description>CLIK Safety Provider response message back to Safety Consumer.</description>
             <field type="uint8_t[16]" name="safety_data">Returned safety data.</field>
             <field type="uint8_t" name="flags" enum="CLIK_SAFETY_FLAGS_OUT">Safety flags</field>
