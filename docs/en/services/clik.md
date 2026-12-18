@@ -2,212 +2,254 @@
 
 ## Introduction
 
-The Picatinny CLIK Design Standard is being developed by Combat Capabilities Development Command (DEVCOM) Armaments Center (AC) as a standardized means of pairing lethal payloads to platforms. The purpose of this standard is to minimize the proliferation of physical, electronic, and data interface standards between unmanned platforms and payloads. 
+The Picatinny Common Lethality Integration Kit (CLIK) Design Standard defines common mechanical, electrical, safety, and data interfaces between platforms and replaceable payloads. MAVLink 2 with the MAVLink-M dialect is the CLIK data protocol.
 
-The CLIK ecosystem consists of three primary component types: Platforms, Payloads, and Controllers. One or more Payloads physically attach themselves to a Platform. For the most basic of CLIK systems, that is where the integration effort ends. A fully integrated CLIK system incorporates full sharing of power, safety, and data communication between the Platform, its Payloads, and one or more Controllers. 
+This service uses the first of the CLIK integration patterns considered by the working group:
 
-CLIK does not limit itself to a single physical interface. Interface attributes like physical mounting, electrical connections, electrical signals, power bus voltage, and data busses are defined by a specific CLIK Payload Interface Type. Core attributes like safety and data communication messaging are kept common to maximize interoperability. The MAVLink Military protocol has been selected as the data communication protocol for CLIK. Its wide adoption, data bus agnostic protocol, and broad availability of services and definitions make it well suited for the goals of CLIK. It is responsible for facilitating command and state data transfer between CLIK devices. This includes configuration of safety devices and black channel transport of the safety state data.
+- the Platform Interface Module (PIM) implements the MAVLink-M Generic Payload Manager presented to controllers;
+- each attached payload implements a small, private CLIK device interface over its physical payload channel; and
+- the PIM translates between that device interface and the Generic Payload service.
+
+A controller therefore discovers and operates payload functions through the PIM's Generic Payload Manager. It does not need payload-specific catalogue logic. Standard MAVLink services implemented by a payload module, such as the Camera or Gimbal protocols, can still be referenced by service bindings in the PIM's payload catalogue.
 
 > [!NOTE]
-> The information contained in this repository is intended to be used in conjunction with the [Picatinny CLIK Design Standard](https://ac.devcom.army.mil/picatinny-clik/). Additional information including required MAVLink services, device parameters, and timing requirements are documented in Part 2 of the Design Standard.
+> This document is used with the [Picatinny CLIK Design Standard](https://ac.devcom.army.mil/picatinny-clik/). The Design Standard defines physical interfaces, device parameters, timing, electrical limits, and safety requirements that are outside this service.
 
+The private CLIK definitions are in [`clik.xml`](https://github.com/DEVCOM-Armaments-Center/mavlink-military/blob/payloadmgr-on-platform/clik.xml).
 
-## Concepts
+## Architecture
 
-There a four types of CLIK devices recognized as disctinct MAVLink component types.
-* **CLIK_TYPE_PAYLOAD:** a device which attaches to a platform and adds some new functionality to the platform.
-* **CLIK_TYPE_PLATFORM:** detects the presence of attached payloads, monitors and controls payload power, assigns one or more system unique component identifiers when a payload powers on, routes MAVLink messages to/from payloads.
-* **CLIK_TYPE_SAFETY_CONSUMER:** entity that implements the data sink of a unidirectional safety communication link as defined in IEC 62541-15.
-* **CLIK_TYPE_SAFETY_PROVIDER:** entity that implements the data source of a unidirectional safety communication link as defined in IEC 62541-15.
+### Platform and Payload Manager
 
-Each CLIK component is identified by its unique combination of System Identifier and Component Identifier. A MAVLink component is identified as being a CLIK device by its [`HEARTBEAT`](https://mavlink.io/en/messages/common.html#HEARTBEAT) [`MAV_TYPE`](https://mavlink.io/en/messages/common.html#MAV_TYPE) field being set to [`MAV_TYPE_CLIK`](../messages/clik.md#MAV_TYPE_CLIK). The custom_mode field is set to the appropriate [`CLIK_TYPE`](../messages/clik.md#CLIK_TYPE).
+A CLIK platform has one or more independently controlled physical payload channels. The PIM:
 
-The CLIK MAVLink definitions are currently implemented as a private extension to the MAVLink Military dialect and are defined in the [clik.xml](../messages/clik.xml) file.
+- detects attachment through the physical CLIK interface;
+- controls channel power;
+- terminates the private CLIK payload service on each channel;
+- associates received payload data with the physical ingress channel;
+- validates and stores complete payload catalogue snapshots;
+- allocates manager-local Generic Payload identifiers and epochs;
+- publishes Generic Payload reports and Component Metadata to controllers; and
+- translates authorized Generic Payload operations to the owning payload module.
 
-### CLIK Platform
+The PIM's MAVLink system/component pair identifies the Generic Payload Manager. The `payload_id` and `function_id` values it allocates are logical identifiers, not MAVLink routing addresses.
 
-A CLIK Platform implements one or more payload channels corresponding with the number of interfaces it implements per the requirements of a specified CLIK Payload Interface Type. The Platform MAVLink interface provides important information to a controller via the [Parameter Protocol](https://mavlink.io/en/services/parameter.html). This includes: number of payload channels, electrical current limits, and weight capacities. 
+### Payload, modules, and functions
 
-The MAVLink messages for the platform primarily provide state data as it relates to the CLIK functionality via the [`CLIK_IDENT`](../messages/clik.md#CLIK_IDENT), [`CLIK_PLATFORM_STATUS`](../messages/clik.md#CLIK_PLATFORM_STATUS), and [`CLIK_PLATFORM_CHAN_STATUS`](../messages/clik.md#CLIK_PLATFORM_CHAN_STATUS) messages. This includes: identification information, state of safety signals, power measurements, and payload communication states for the platform as a whole and for each channel instance. CLIK platforms include the ability to control power output to attached payload(s). Control of power is implemented via the [`MAV_CMD_CLIK_PWR_SET`](../messages/clik.md#MAV_CMD_CLIK_PWR_SET) command.
+One physical CLIK channel contains one physical payload. A payload has:
 
-The CLIK Platform is responsible for assigning unique identifiers when a payload is first powered on as defined in [Payload Initialization](#payload-initialization). Once a payload is configured it is enabled and at that time behaves as a MAVLink component. The CLIK Platform then detects the heartbeats containing the assigned identifiers and routes them in accordance with MAVLink [routing](https://mavlink.io/en/guide/routing.html) guidelines.
+- one base module that implements the private CLIK catalogue service;
+- zero or more additional modules; and
+- one or more functions owned by those modules.
 
-### CLIK Payload
+A module is a MAVLink component and therefore every module that sends MAVLink has a source system ID and component ID in the MAVLink header. The base module advertises `MAV_PROTOCOL_CAPABILITY_CLIK_PAYLOAD` in `COMPONENT_INFORMATION_BASIC`. Other modules advertise the standard services they implement.
 
-A CLIK Payload directly implements the MAVLink Military Generic Payload Protocol. Every CLIK Payload implements exactly one Payload Manager instance which provides access to the Payload's functions and other services. In most cases the Payload is presented with a single payload_id though a Payload developer could choose to represent itself using multiple IDs. One possible use case would be a payload which itself implements additional sub-payloads.
+The payload is not a Generic Payload Manager. Its module component IDs identify MAVLink endpoints for discovery, routing, and optional bound services. The PIM remains the owner of the Generic Payload IDs and operation exchange presented to controllers.
 
-### CLIK Safety
+Module addresses used in service bindings must be unique in the MAVLink routing domain in which those services are exposed. The PIM assigns them from a platform-managed component-ID pool during link-local commissioning. The assignment lasts only for the powered attachment lifetime and is recreated after every payload power cycle.
 
-A CLIK Safety Producer and Safety Consumer pair are responsible for recreating inputs captured at the controller on the platform for distribution to attached payloads. The safety data itself is communicated in accordance with IEC 62541-15 (OPC Unified Architecture - Part 15: Safety). Communications are initiated by the Safety Consumer which resides on the platform. A Safety Consumer is configured to request data from a single Safety Provider. It periodically sends requests to the Safety Provider for the current safety data. There are several features incorporated into the IEC standard to ensure detection of faulty data. This includes sequence numbers, a watchdog timer, identifiers, and CRC checks. If the message received in response to a request fails any of these mechanisms the outputs are forced to their fail-safe states.
+### Component discovery
 
-This functionality is broken out to support the ability to meet the stricter requirements often imposed on safety critical systems. For example, a dedicated hardware component can be developed to collect and transmit the user inputs at the controller. A similar component would receive that data and generate the resultant signals which in turn are provided globally to attached payloads. These components could be developed to meet whatever safety requirements the application requires without imposing those requirements on the system as a whole. The typical use case would be for a payload to use these signals in conjunction with software commands and any payload specific safety interlocks. Additional information on CLIK safety architecture can be found in Part 3 of the Design Standard.
+CLIK roles are capabilities rather than `MAV_TYPE` values. A newly discovered non-autopilot component is queried for `COMPONENT_INFORMATION_BASIC`:
 
-A CLIK Safety entity uses MAVLink communications for two purposes. The first is for configuration and monitoring. The Safety Consumer needs to be configured for the intended Safety Provider.  
+- `MAV_PROTOCOL_CAPABILITY_CLIK_PLATFORM` identifies a CLIK platform component; and
+- `MAV_PROTOCOL_CAPABILITY_CLIK_PAYLOAD` identifies the base module that serves a payload catalogue.
 
-TODO
-* Identify support messages and commands
+`COMPONENT_INFORMATION_BASIC` also supplies vendor, product, serial-number, and version information, so the CLIK service does not duplicate those fields in a custom identification message.
 
-### Configuration Examples
+Before commissioning, the base module uses the fixed link-local bootstrap identity system 1/component 99. Bootstrap traffic is consumed on the physical payload connector and is never learned by the platform router or forwarded to another payload channel or the controller network. Component 99 is therefore excluded from the platform's assignable pool.
 
-The following diagrams show some architectural examples of the MAVLink components making up a CLIK system.
+## Channel power and discovery lifecycle
 
-```mermaid
----
-title: Platform with single Payload as one Mavlink Component
----
-flowchart LR
-  subgraph Controller
-    USR["Client SW<br/>255/25"]
-    SP["Safety Provider<br/>255/60"]
-  end
-  subgraph Platform
-    direction LR
-    PI["CLIK Payload<br/>Channel Controller<br/>1/30"]
-    SI["Safety Consumer<br/>1/60"]
-  end
-  subgraph PL1["Payload 1"]
-    C1["Payload<br/>Manager<br/>1/40"]
-  end
-  USR --- PI
-  SP --- SI
-  PI --- C1
-```
+Payload power is off when the PIM starts. Detecting the physical CLIK loopback reports that a payload is attached but does not power it automatically. A controller or platform policy explicitly commands channel power with `MAV_CMD_DO_CLIK_PWR_SET`.
 
-```mermaid
----
-title: Platform with multiple Payloads as multiple Mavlink Components
----
-flowchart LR
-  subgraph Controller
-    USR["Client SW<br/>255/25"]
-    SP["Safety Provider<br/>255/60"]
-  end
-  subgraph Platform
-    direction LR
-    PI["CLIK Payload<br/>Channel Controller<br/>1/30"]
-    SI["Safety Consumer<br/>1/60"]
-  end
-  subgraph PL3["Payload 3"]
-    C3["Payload<br/>Manager<br/>1/42"]
-    C4["Executing<br/>Component<br/>1/43"]
-  end
-  subgraph PL2["Payload 2"]
-    C2["Payload<br/>Manager<br/>1/41"]
-  end
-  subgraph PL1["Payload 1"]
-    C1["Payload<br/>Manager<br/>1/40"]
-  end
-
-  USR --- PI
-  SP --- SI
-  PI --- C1
-  PI --- C2
-  PI --- C3
-  C3 --- C4
-```
-## Payload Initialization
-
-A Payload can be dynamically added and removed from a platform. This poses a problem for payloads which require additional configuration prior to becoming active or for payloads which support . The Payload Initialization Protocol addresses this issue by acting as a lightweight bootstrapping interface for identifying protocol support and performing any configuration steps necessary to bring a given protocol online.
-
-A Payload may be designed to support multiple protocols. It may also support instances of protocols on different interfaces. Which protocols are supported and where they are made available is dependent on the application and the selected Payload Interface Type.
-
-The state diagram below shows the behavior of a CLIK payload data interface on power up. When initially powered on it enters an INIT state where it implements the initialization protocol defined in this section. Once the data interface has been configured and a valid Protocol Enable Cmd has been received the data interface transitions to its ACTIVE state where it implements the selected protocol. Note that while a data interface may support multiple instances of a protocol it only implements one instance of the initialization protocol. For example, a serial port data interface may be the endpoint for multiple MAVLink components, but while in the INIT state it uses a single initialization instance for configuration. Specific data interfaces and details for connecting to the Payload Initialization Protocol are defined in their respective CLIK Payload Interface Type documents of the CLIK Design Standard.
+After power is enabled, the PIM waits for the electrical and UART settling interval, opens the MAVLink link, discovers the base module, and requests a catalogue. Power-off or physical detach immediately invalidates the channel's catalogue, routes, pending transfers, and operations.
 
 ```mermaid
 stateDiagram-v2
-    direction LR
-    [*] --> INIT: Power On
-    INIT --> [*]: Power Off
-    INIT --> ACTIVE: Protocol Enable Cmd Accepted
-    ACTIVE --> [*]: Power Off
+    [*] --> NotDetected
+    NotDetected --> DetectedOff: CLIK loopback detected
+    DetectedOff --> Discovering: channel power commanded on
+    Discovering --> Commissioning: CLIK base module discovered
+    Commissioning --> Cataloguing: component assignments committed
+    Cataloguing --> Active: complete catalogue committed
+    Discovering --> Unresponsive: discovery timeout
+    Commissioning --> Unresponsive: assignment retries exhausted
+    Cataloguing --> Unresponsive: transfer retries exhausted
+    Active --> Commissioning: payload restart/bootstrap observed
+    Active --> Cataloguing: catalogue revision changed
+    Unresponsive --> Discovering: retry
+    Discovering --> DetectedOff: power off
+    Commissioning --> DetectedOff: power off
+    Cataloguing --> DetectedOff: power off
+    Active --> DetectedOff: power off
+    Unresponsive --> DetectedOff: power off
+    DetectedOff --> NotDetected: payload detached
 ```
 
-The state diagram below shows the behavior of a platform channel's payload data interface. A platform implements one or more channels to communicate with paired payloads. Each channel implements its own independant instance of this state machine. Once a platform channel has detected the presence of a mated payload and supplied it with power it enters its PAYLOAD_INIT state. In this state it periodically queries the payload to determine what protocol(s) it implements. The platform can then configure and enable, if applicable, the target protocol. Once the command to enable the protocol has been sent and confirmed the platform implements the selected protocol to sets its state to PAYLOAD_ACTIVE. If a payload is unresponsive it enters the PAYLOAD_UNRESPONSIVE state. It is at the developers discretion if/how additional attempts are made. If it is necessary to change to a different protocol the platform channel must cycle power to the payload to reset it back to its INIT state.
+
+## MAVLink component commissioning
+
+MAVLink requires every source component ID to be unique within its system, but it does not define a dynamic allocator. CLIK therefore assigns payload module identities over MAVLink before enabling normal routing.
+
+The platform owns a configured pool of component IDs within the privately managed MAVLink range. The initial PIM profile uses components 69 through 98; component 99 is the bootstrap identity. A product may select a different pool when its complete static component inventory reserves that pool exclusively for the PIM allocator. Runtime heartbeat discovery is an additional conflict check and is not a substitute for that reservation, because another component may be silent or may start later.
+
+Commissioning proceeds as follows:
+
+1. The powered payload base module sends `HEARTBEAT` from bootstrap system 1/component 99.
+2. The PIM requests `COMPONENT_INFORMATION_BASIC` and verifies `MAV_PROTOCOL_CAPABILITY_CLIK_PAYLOAD`.
+3. The PIM sends `CLIK_PAYLOAD_COMMISSIONING_REQUEST` with a new nonzero transaction ID.
+4. The base module responds with `CLIK_PAYLOAD_COMMISSIONING_INFO`, including a boot identifier and the number of independently addressable MAVLink modules. Module 1 is always the base module.
+5. The PIM leases one unused component ID per module and sends a `CLIK_PAYLOAD_COMPONENT_ASSIGNMENT` for each module. Every module receives the PIM's MAVLink system ID.
+6. The PIM sends `CLIK_PAYLOAD_COMMISSIONING_COMMIT` after staging the complete mapping.
+7. The payload validates the complete mapping and atomically activates every module identity.
+8. Module 1 sends `CLIK_PAYLOAD_COMMISSIONING_STATUS` with result `COMPLETE` from its newly assigned source identity.
+
+Assignments can be duplicated or received out of order. A commit is accepted only when module IDs 1 through `module_count` are each present exactly once, every assigned ID is nonzero and unique, the assignment count matches, and the transaction and payload boot identifiers match. Invalid or incomplete transactions leave the payload at its bootstrap identity.
+
+Repeating a request, assignment, or commit for the same transaction is idempotent. If the completion status is lost, a repeated request for the completed transaction causes the active base module to resend it. A new transaction is not accepted after successful activation; reassignment requires a payload power cycle.
+
+The PIM allocates from the lowest available pool entry unless product policy specifies another order. An ID is unavailable when it is statically reserved, observed in the PIM's MAVLink system, actively leased, or awaiting route expiration after release. If the pool cannot satisfy the entire payload, the PIM does not partially commission it and reports the channel as unresponsive or resource-limited.
+
+The commissioning service assigns MAVLink identities only. Signing keys, network addresses, and other security-sensitive configuration have separate provisioning lifecycles and are not carried by these messages.
+
+## Link-local catalogue protocol
+
+### Physical association
+
+The receiving PIM derives the platform channel from the physical MAVLink link. Payload-originated catalogue and status messages do not contain a `channel_id`. This avoids stale or spoofed platform-local configuration when a payload is moved between connectors.
+
+The platform does not need to assign its channel number to the payload for catalogue operation. An implementation may expose the connector number to a payload for diagnostics through a future optional service, but the value must not override the PIM's ingress association.
+
+Catalogue responses are addressed to the requesting PIM component with the normal MAVLink `target_system` and `target_component` fields. The PIM consumes them on the payload link and does not forward them to the controller network.
+
+### Snapshot transfer
+
+The platform requests a catalogue only after discovering the payload base module. One transfer describes an immutable snapshot:
+
+1. The PIM sends `CLIK_PAYLOAD_CATALOGUE_REQUEST` with a nonzero opaque `request_id`.
+2. The base module sends exactly one `CLIK_PAYLOAD_INFO` for that request.
+3. It sends the declared `CLIK_PAYLOAD_MODULE_INFO` records.
+4. It sends the declared `CLIK_PAYLOAD_FUNCTION_INFO` records.
+5. It sends `CLIK_PAYLOAD_CATALOGUE_STATUS` with result `COMPLETE` only after every record has been sent.
 
 ```mermaid
-stateDiagram-v2
-    direction LR
-    [*] --> Channel[1..n]: Power On
-    state Channel[1..n] {
-        
-        PAYLOAD_NOT_DETECTED --> PAYLOAD_DETECTED: Payload Sensed
-        PAYLOAD_DETECTED --> PAYLOAD_NOT_DETECTED: Payload Not Sensed
-        PAYLOAD_DETECTED --> _ : Payload Powered On
-        _ --> PAYLOAD_DETECTED : Payload Powered Off
-        _ --> PAYLOAD_NOT_DETECTED : Payload Not Sensed / PowerOff()
-        state _ {
-            direction LR
-            [*] --> PAYLOAD_INIT
-            PAYLOAD_INIT --> PAYLOAD_ACTIVE: Protocol Enable Cmd
-            PAYLOAD_INIT --> PAYLOAD_UNRESPONSIVE: No responses received
-        }
-    }
-    Channel[1..n] --> [*]: Power Off
+sequenceDiagram
+    participant PIM as PIM Payload Manager
+    participant Base as Payload base module
+    PIM->>Base: CLIK_PAYLOAD_CATALOGUE_REQUEST(request_id)
+    Base-->>PIM: CLIK_PAYLOAD_INFO(instance, revision, counts)
+    loop Every module
+        Base-->>PIM: CLIK_PAYLOAD_MODULE_INFO(module_id)
+    end
+    loop Every function
+        Base-->>PIM: CLIK_PAYLOAD_FUNCTION_INFO(module_id, function_id)
+    end
+    Base-->>PIM: CLIK_PAYLOAD_CATALOGUE_STATUS(COMPLETE, counts)
 ```
 
+Records can be duplicated or arrive out of order. The PIM keys them by physical channel, request, payload instance, catalogue revision, and record identifier. It commits the new catalogue atomically only when:
 
-### Initialization Protocol
+- all records have the expected target, request, instance, and revision;
+- module and function identifiers are nonzero and unique in their documented scopes;
+- every function references a present module;
+- per-module and total record counts match; and
+- the final status is `COMPLETE` with the same counts.
 
-A simple protocol is implemented to perform initialization. A single start of frame byte is used to indicate the start of the message and a CRC is appended to the end using the MAVLink 16bit algorithm. A single shared message is utilized for both the platform command to a payload and its response. 
+An incomplete or invalid transfer never modifies the active catalogue. The PIM retries an unanswered request using the same `request_id`. A fresh acquisition uses a new value. If the payload changes its catalogue during a transfer, it ends that transfer with `SUPERSEDED`; the PIM then starts a new acquisition.
 
-| Byte |    Data Type    |     Description                         |
-| ---- | --------------- | --------------------------------------- |
-| 1    | Start of Frame  | Fixed value of 0xAA hexadecimal.        |
-| 2    | Protocol        | Protocol type <br> 0x00 - Core (common to all) <br> 0x01 - MAVLink 2  |
-| 3    | REQ/RES         | Platform Request. Payload Response.     |
-| 4    | Parameter 1     | Command/Result specific parameter 1     |
-| 5    | Parameter 2     | Command/Result specific parameter 2     |
-| 6    | Parameter 3     | Command/Result specific parameter 3     |
-| 7    | Parameter 4     | Command/Result specific parameter 4     |
-| 8    | CRC LSB         | LSB of CRC for bytes 1 through 7.       |
-| 9    | CRC MSB         | MSB of CRC for bytes 1 through 7.       |
+After activation, module 1 sends targeted `CLIK_PAYLOAD_CATALOGUE_CHANGED` whenever a descriptor changes. It repeats the announcement until the PIM sends a new `CLIK_PAYLOAD_CATALOGUE_REQUEST`; receipt of that request acknowledges the announcement. A duplicate or stale revision is harmless. A newer revision causes the PIM to remove that payload temporarily from its Generic inventory, quarantine normal connector routing, acquire the announced immutable snapshot, and publish it only after atomic validation and commit.
 
+The independently addressable module topology is fixed for one commissioned powered lifetime. Function descriptions and the number of functions may change through a catalogue revision, but a different `module_count` requires payload restart and component recommissioning. The PIM rejects and quarantines an announcement that violates this rule until it observes the base module at the bootstrap identity.
 
-All Payload Initialization Message transactions are executed as a request/response pattern with the platform sending a request to the payload and the payload returning a response. Messages with an invalid CRC are silently discarded. Accepted messages received by a payload are responded to with matching Protocol and REQ/RES fields and Parameter fields set as indicated by the message. A rejected message is indicated by setting the Protocol field to 0x00 and the REQ/RES field to the appropriate error code from the table below.
+`payload_instance_id` equals the `payload_boot_id` reported during commissioning and therefore changes whenever the base module restarts. This binds the snapshot to the commissioned powered lifetime and lets the PIM detect a payload-side restart without treating the payload's value as a Generic Payload epoch. `catalogue_revision` starts at 1 within that instance, increases strictly whenever any descriptor in the snapshot changes, and does not wrap during that powered lifetime.
 
-|         Error        | REQ/RES Value |
-| -------------------- | ------------- |
-| Unsupported Protocol |  0xC0         |
-| Unsupported Command  |  0xC1         |
-| Invalid Parameter    |  0xC2         |
-| Not fully configured |  0xC3         |
-| Interface Unavailable|  0xC4         |
-| Instance not used    |  0xC5         |
+## Generic Payload mapping
 
-### Core Commands
+### Logical identifiers
 
-The core message set implements the basic functions that all CLIK payloads must support while in the initialization state. These messages determine what protcols are available and enable activation of the desired protocol.
+The initial platform mapping is:
 
-|    Command Name      | REQ/RES Value |
-| -------------------- | ------------- |
-| Protocol Type Count  |  0x00         |
-| Protocol Definition  |  0x01         |
-| Set Platform Channel |  0x02         |
-| Protocol Enable      |  0x03         |
+| CLIK concept | Generic Payload representation |
+| --- | --- |
+| Physical channel | One logical `payload_id` equal to the nonzero channel ID; channel 0 remains reserved for platform-wide power control |
+| `(module_id, function_id)` | One PIM-allocated `function_id` within that payload |
+| Module system/component ID | Target for a standard bound MAVLink service, when the address is unambiguous |
+| Payload or function descriptor change | Incremented Generic `descriptor_revision` and platform catalogue revision |
+| Detach, replacement, payload restart, or PIM restart | A new Generic `instance_epoch` |
 
-The **Protocol Type Count** message retrieves the number of protocol types supported by the payload on the current interface. The request message contains no parameters. The response message populates Parameter 1 with the number of types supported by the payload on the current interface.
+Function IDs remain stable for an attached payload instance. A removed ID is not reused in that instance. A new function receives a previously unused ID.
 
-The **Protocol Definition** message retrieves the definition for a selected ayload supported protocol type. The request message populates Parameter 1 with an identifier. A payload assigns each supported protocol type a unique identifier starting at 1 and incrementing sequentially. The response message populates Parameter 1 with the requested instance identifier. Param 2 is set with the protocol code as defined by the Protocol field of the Payload Initialization message. Parameters 3 and 4 are reserved for use by the indicated protocol type.
+### Function state translation
 
-The **Set Platform Channel** message tells the payload what platform channel it is assigned to. The request message populates Parameter 1 with the platform channel and the response returns no parameters. This data is provided to the payload so it is available for future reporting, if needed, by its other supported protocols.
+A CLIK activate or deactivate command selects whether the function may operate. It does not directly command the physical `ARMING`, `ARMED`, `FIRING`, or `FIRED` states. Those states normally result from Safety Enable, Safety Execute, payload interlocks, and the function's own mechanisms.
 
-The **Protocol Enable** message enables the protocol indicated by the identifier set in Param 1. Once the protocol is activated the Initialization Protocol is no longer supported and control is transfered to the indicated protocol.
+Generic `PAYLOAD_STATE` reports availability, health, and activation independently. The PIM translates a CLIK observation conservatively:
 
-### MAVLink Initialization Commands
+| CLIK function state | Generic availability | Generic health | Generic activation state |
+| --- | --- | --- | --- |
+| `UNKNOWN` | `UNKNOWN` | `UNKNOWN` | `UNKNOWN` |
+| `UNAVAILABLE` | `UNAVAILABLE` | `UNKNOWN` | Last independently observed physical state, otherwise `UNKNOWN` |
+| `FAULTED` | `UNAVAILABLE` | `FAULT` | Last independently observed physical state, otherwise `UNKNOWN` |
+| `NOT_ACTIVATED` | `AVAILABLE` | `NOMINAL` | `DISARMED` when the function uses safety-based arming; otherwise `INACTIVE` |
+| `ACTIVATED` | `AVAILABLE` | `NOMINAL` | `DISARMED` when it is selected but not physically arming; otherwise `INACTIVE` |
+| `ARMING` | `AVAILABLE` | `NOMINAL` | `ARMING` |
+| `ARMED` | `AVAILABLE` | `NOMINAL` | `ARMED` |
+| `FIRING` | `AVAILABLE` | `NOMINAL` | `ACTIVATING` |
+| `FIRED` | Derived from remaining resource/readiness | `NOMINAL` | `COMPLETED` only when no further action remains; otherwise the next observed reusable state |
+| `COMPLETED` | Derived from remaining resource/readiness | `NOMINAL` | `COMPLETED` for an exhausted `SINGLE` or `MULTIPLE` function; otherwise `DISARMED` or `INACTIVE` when it becomes reusable |
+| `FAILED` | `UNKNOWN` unless separately reported | `UNKNOWN` unless a persistent degradation or fault is reported | Last independently observed physical state, otherwise `UNKNOWN` |
+| Payload-specific value | As defined by recognized private metadata, otherwise `UNKNOWN` | As defined by recognized private metadata, otherwise `UNKNOWN` | As defined by recognized private metadata, otherwise `UNKNOWN` |
 
-MAVLink requires that every device on a MAVLink bus be assigned a unique combination of System ID and Component ID. The expectation is that all devices on a Platform share a common System ID. While MAVLink provides guidance on how components can determine the System ID it does not define any mechanisms to dynamically assign Component IDs. The MAVLink Initialization messages described here provide the means to set those IDs prior to enabling communication.
+Availability never overrides a known physical state. An unavailable or faulted function may still be armed or active, so the PIM must report that state when it can still observe it. Conversely, `AVAILABLE` means only that the function is present and usable; it does not grant permission to operate it.
 
-A CLIK platform stores a reserved pool of Component IDs to assign to mounted Payloads. MAVLink supports payloads implementing multiple MAVLink interfaces so a platform must reserve more identifiers than just its channel count to support this. The platform incrementally assigns identifiers until the payload indicates that all instances are assigned. At this point the payload data interface, and all its MAVLink components, can be enabled via the Payload Enable request.
+`CLIK_FUNCTION_FLAGS_SAFETY_ENABLE` and `CLIK_FUNCTION_FLAGS_SAFETY_EXECUTE` describe physical prerequisites. They do not advertise Generic ARM or ACTIVATE operations. The PIM does not advertise Generic ARM merely because a function can report `ARMED`. It advertises Generic DISARM only when a defined CLIK deactivation path is guaranteed to return that function to its safe state. This limitation should also be raised with the MAVLink-M working group because the current Generic Payload rules require a function that reports `ARMED` to advertise DISARM.
 
+This translation does not replace a domain-specific safe-and-arm service. For example, an electronic safe-and-arm device continues to use the MAVLink-M ESAD service for detailed semantics and authorization.
 
-|    Command Name         | REQ/RES Value |
-| ----------------------- | ------------- |
-| MAVLink Component Count |  0x00         |
-| MAVLink Get Identifiers |  0x01         |
-| MAVLink Set Identifiers |  0x02         |
+### Epochs and stale-operation protection
 
-The **MAVLink Component Count** message retrieves the number of MAVLink component instances supported by the payload. The request message contains no parameters. The response message populates Parameter 1 with the number of MAVLink components the payload implements.
+`manager_epoch` identifies one running instance of the PIM Payload Manager. `instance_epoch` identifies the equipment lifetime currently occupying a logical `payload_id`. These values prevent cached reports and delayed operation requests for a removed payload from being applied to its replacement.
 
-The **MAVLink Get Identifiers** message retrieves the system and component identifiers for a selected payload MAVLink component. The request message populates Parameter 1 with an instance value. A payload assigns each MAVLink component with an instance value starting at 1 and incrementing sequentially. The response message populates Parameter 1 with the requested instance identifier. Param 2 is set with the current system identifier and Param 3 is set with the current component identifier.
+An actionable function needs a nonzero `instance_epoch` that increases across PIM restarts. The PIM therefore allocates both manager and instance epochs from one journalled monotonic counter in nonvolatile memory. It may reserve a range durably at startup and consume that range from RAM; unused values are skipped after restart and never reused. F-RAM avoids erase and wear-management requirements; a flash implementation needs a power-fail-safe, wear-levelled journal. If the journal cannot guarantee continuity after nonzero epochs may have been published, the PIM fails catalogue publication closed rather than reverting an instance to epoch 0.
 
-The **MAVLink Set Identifiers** message sets the system and component identifiers for a selected Payload MAVLink component. The request message populates Parameter 1 with an instance value, Parameter 2 with the desired system identifier, and Parameter 3 with the desired component identifier. The response message populates Parameter 1 with the requested instance identifier, Parameter 2 with the current system identifier, and Parameter 3 with the current component identifier.
+### Runtime information and downloadable metadata
+
+Runtime `PAYLOAD_INFO` is the mandatory fallback description used even when no metadata file can be downloaded. Component Metadata adds richer product data, service bindings, inhibition and measurement descriptions, and capability profiles.
+
+Implementation can therefore be phased without changing the startup order:
+
+1. publish runtime `PAYLOAD_INFO` and report `PAYLOAD_CATALOGUE_STATE_UNAVAILABLE`;
+2. add a deterministic payload-catalogue JSON builder;
+3. publish the completed file atomically through Component Metadata and MAVLink FTP; and
+4. report `AVAILABLE` only after the advertised URI, counts, revision, and CRC all describe that exact file.
+
+`GENERATING` is used only while replacing an already supported downloadable catalogue. It is not a substitute for a partially received payload-side snapshot.
+
+## Operations and authorization
+
+The PIM terminates the controller-facing `PAYLOAD_OPERATION_REQUEST`, `PAYLOAD_OPERATION_STATUS`, and `PAYLOAD_OPERATION_CANCEL` exchange. It checks the target, current instance epoch, declared capability, function state, request lifetime, duplicate key, and authorization before commanding the payload. A GCS request is never forwarded unchanged because its logical identifiers, epoch, requester key, and authorization belong to the PIM Payload Manager.
+
+The PIM creates a separate link-local transaction using the simplified CLIK operation request, status, and cancel messages. That transaction is bound to the commissioned `payload_instance_id`, a PIM-assigned nonzero transaction identifier, and the payload-native `(module_id, function_id)`. Repeating an identical transaction is idempotent, and the payload retains its terminal result for the documented retry window so that a lost status cannot cause a one-shot operation to execute twice.
+
+The downstream command set contains only behavior the payload can actually command, initially CLIK activation/deactivation and any explicitly supported reset or self-test behavior. It contains no command that directly enters `ARMING`, `ARMED`, `FIRING`, or `FIRED`; those remain observations driven by the safety inputs and payload mechanisms. Cancellation is optional per operation and returns unsupported when the catalogue does not declare the operation cancellable.
+
+Generic ACTIVATE is exposed only when the corresponding CLIK action actually performs or starts the advertised function. When CLIK activation merely selects a safety-gated function for later physical execution, the PIM exposes selection as a declared capability-profile action rather than misrepresenting it as Generic ACTIVATE.
+
+The exact link-local message fields remain to be added to `clik.xml`. Operation forwarding must stay disabled until those definitions and their duplicate, timeout, terminal-result, and cancellation rules are implemented.
+
+Authorization answers a separate question from capability: a function may be able to perform an operation without a particular requester being permitted to request it. During bench development, policy can allow one configured GCS system/component pair received from the configured network peer. Production deployments should authenticate control traffic with MAVLink 2 signing and an explicit key-provisioning and rotation policy. Signing authenticates the sender and provides replay protection; it does not encrypt MAVLink traffic.
+
+Discovery and status reporting can remain available when no requester is authorized. Mutating operations default to denied unless policy explicitly allows them.
+
+## Platform reports and power control
+
+The platform reports static limits with `CLIK_PLATFORM_INFO` and `CLIK_PLATFORM_CHAN_INFO`, and current state with `CLIK_PLATFORM_STATUS` and `CLIK_PLATFORM_CHAN_STATUS`. `MAV_CMD_DO_CLIK_PWR_SET` controls master or per-channel payload power. A platform accepts a power request only from an authorized requester and reports the observed result through the Command Protocol.
+
+`MAV_CMD_DO_CLIK_PWR_SET_CURRENT_LIMIT` is meaningful only when the hardware implements a configurable current-limit actuator. A platform without one rejects the command as unsupported.
+
+## CLIK safety
+
+CLIK Safety Provider and Safety Consumer components recreate safety inputs across the platform boundary using the applicable safety architecture defined by the CLIK Design Standard. MAVLink is used for discovery, configuration, monitoring, and black-channel transport.
+
+Safety-service command policy, timing, fault handling, and the final mapping of the safety SPDU messages require a separate safety-owned review. Generic Payload state or an accepted payload operation never overrides a physical or protocol safety interlock.

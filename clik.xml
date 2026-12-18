@@ -5,34 +5,34 @@
 
     <include>military.xml</include>
     <enums>
-        <!-- CLIK specific types added to MAV_PROTOCOL_CAPABILITY enum defined in standard.xml. Uses 2^60 - 2^63 at end of bitmask -->
+        <!-- CLIK-specific capabilities use the private high-order bits 60 through 63. -->
         <enum name="MAV_PROTOCOL_CAPABILITY" bitmask="true">
-            <entry value="1,152,921,504,606,846,976" name="MAV_PROTOCOL_CAPABILITY_SAFETY_CONSUMER"><description>This is a safety consumer component.</description></entry>
-            <entry value="2,305,843,009,213,693,952" name="MAV_PROTOCOL_CAPABILITY_SAFETY_PROVIDER"><description>This is a safety provider component.</description></entry>
-            <entry value="4,611,686,018,427,387,904" name="MAV_PROTOCOL_CAPABILITY_CLIK_PLATFORM"><description>This is a CLIK platform component.</description></entry>
-            <entry value="9,223,372,036,854,775,808" name="MAV_PROTOCOL_CAPABILITY_CLIK_PAYLOAD"><description>This is a CLIK payload component.</description></entry>
+            <entry value="2**60" name="MAV_PROTOCOL_CAPABILITY_SAFETY_CONSUMER"><description>This component implements the CLIK safety consumer service.</description></entry>
+            <entry value="2**61" name="MAV_PROTOCOL_CAPABILITY_SAFETY_PROVIDER"><description>This component implements the CLIK safety provider service.</description></entry>
+            <entry value="2**62" name="MAV_PROTOCOL_CAPABILITY_CLIK_PLATFORM"><description>This component implements the CLIK platform service and may implement the Generic Payload Manager for its attached payloads.</description></entry>
+            <entry value="2**63" name="MAV_PROTOCOL_CAPABILITY_CLIK_PAYLOAD"><description>This component is the base module of a CLIK payload and serves the link-local CLIK payload catalogue.</description></entry>
         </enum>
 
-        <enum name="SAFETY_STATE">
+        <enum name="CLIK_SAFETY_STATE">
             <description>CLIK safety signal states.</description>
-            <entry value="0" name="SAFETY_STATE_NOT_MONITORED"><description>Safety signal is not monitored</description></entry>
-            <entry value="15" name="SAFETY_STATE_NOT_ASSERTED"><description>Safety signal not active</description></entry>
-            <entry value="51" name="SAFETY_STATE_ASSERTED"><description>Safety signal active</description></entry>
-            <entry value="60" name="SAFETY_STATE_INVALID"><description>Safety signal in an invalid state</description></entry>
+            <entry value="0" name="CLIK_SAFETY_STATE_NOT_MONITORED"><description>Safety signal is not monitored.</description></entry>
+            <entry value="15" name="CLIK_SAFETY_STATE_NOT_ASSERTED"><description>Safety signal is not active.</description></entry>
+            <entry value="51" name="CLIK_SAFETY_STATE_ASSERTED"><description>Safety signal is active.</description></entry>
+            <entry value="60" name="CLIK_SAFETY_STATE_INVALID"><description>Safety signal is in an invalid state.</description></entry>
         </enum>
 
-        <enum name="SAFETY_FLAGS_IN">
+        <enum name="CLIK_SAFETY_FLAGS_IN">
             <description>CLIK safety flags sent from Safety Consumer to Safety Provider.</description>
-            <entry value="0" name="SAFETY_FLAG_COMM_ERROR"><description>An error was detected in the previous CLIK_SAFETY_RESPONSE_SPDU.</description></entry>
-            <entry value="15" name="SAFETY_FLAG_OP_ACK_REQ"><description>Operator acknowledgement requested from Safety Consumer</description></entry>
-            <entry value="51" name="SAFETY_FLAG_COMM_FSV_ACTIVATED"><description>Fail safe values are activated</description></entry>
+            <entry value="0" name="CLIK_SAFETY_FLAG_COMM_ERROR"><description>An error was detected in the previous SAFETY_RESPONSE_SPDU.</description></entry>
+            <entry value="15" name="CLIK_SAFETY_FLAG_OP_ACK_REQ"><description>Operator acknowledgement requested from Safety Consumer.</description></entry>
+            <entry value="51" name="CLIK_SAFETY_FLAG_COMM_FSV_ACTIVATED"><description>Fail-safe values are activated.</description></entry>
         </enum>
 
-        <enum name="SAFETY_FLAGS_OUT">
+        <enum name="CLIK_SAFETY_FLAGS_OUT">
             <description>CLIK safety flags sent from Safety Provider to Safety Consumer.</description>
-            <entry value="0" name="SAFETY_FLAG_OP_ACK_PROV"><description>Operator has acknowledged.</description></entry>
-            <entry value="15" name="SAFETY_FLAG_ACTIVATE_FSV"><description>OSafety Provider requesting activation of fail safe values</description></entry>
-            <entry value="51" name="SAFETY_FLAG_TEST_MODE_ACTIVATED"><description>Test mode has been activated</description></entry>
+            <entry value="0" name="CLIK_SAFETY_FLAG_OP_ACK_PROV"><description>Operator has acknowledged.</description></entry>
+            <entry value="15" name="CLIK_SAFETY_FLAG_ACTIVATE_FSV"><description>Safety Provider is requesting activation of fail-safe values.</description></entry>
+            <entry value="51" name="CLIK_SAFETY_FLAG_TEST_MODE_ACTIVATED"><description>Test mode has been activated.</description></entry>
         </enum>
 
         <enum name="CLIK_POWER_CMD">
@@ -53,9 +53,11 @@
             <description>CLIK Platform Channel state.</description>
             <entry value="0" name="CLIK_CHAN_STATE_NO_PAYLOAD_DETECTED"><description>No Payload connected</description></entry>
             <entry value="1" name="CLIK_CHAN_STATE_PAYLOAD_DETECTED"><description>Payload detected but Power circuit to Payload is off</description></entry>
-            <entry value="2" name="CLIK_CHAN_STATE_PAYLOAD_INIT"><description>In payload initialization state</description></entry>
-            <entry value="3" name="CLIK_CHAN_STATE_PAYLOAD_ACTIVE"><description>Payload configured and available on MAVLink Bus</description></entry>
-            <entry value="4" name="CLIK_CHAN_STATE_UNRESPONSIVE"><description>Unable to communicate with attached Payload </description></entry>
+            <entry value="2" name="CLIK_CHAN_STATE_PAYLOAD_DISCOVERY"><description>Payload power is on and the platform is discovering the payload's base MAVLink module.</description></entry>
+            <entry value="3" name="CLIK_CHAN_STATE_PAYLOAD_COMMISSIONING"><description>The platform is assigning active MAVLink component identities to the payload modules.</description></entry>
+            <entry value="4" name="CLIK_CHAN_STATE_PAYLOAD_CATALOGUING"><description>The platform is acquiring and validating the payload catalogue.</description></entry>
+            <entry value="5" name="CLIK_CHAN_STATE_PAYLOAD_ACTIVE"><description>The payload catalogue is valid and the payload is available through the platform's Payload Manager.</description></entry>
+            <entry value="6" name="CLIK_CHAN_STATE_UNRESPONSIVE"><description>The attached, powered payload is not responding.</description></entry>
         </enum>
 
         <enum name="CLIK_PAYLOAD_HEALTH">
@@ -84,8 +86,8 @@
 
         <enum name="CLIK_FUNCTION_FLAGS" bitmask="true">
             <description>Indicates which option features a function supports.</description>
-            <entry value="1" name="CLIK_FUNCTION_FLAGS_ENABLE"><description>The function accepts enable commands.</description></entry>
-            <entry value="2" name="CLIK_FUNCTION_FLAGS_DISABLE"><description>The function accepts disable commands.</description></entry>
+            <entry value="1" name="CLIK_FUNCTION_FLAGS_ENABLE"><description>The function accepts an enable operation that prepares it for activation.</description></entry>
+            <entry value="2" name="CLIK_FUNCTION_FLAGS_DISABLE"><description>The function accepts a disable operation that returns it to its defined safe or unprepared state.</description></entry>
             <entry value="4" name="CLIK_FUNCTION_FLAGS_ACTIVATE"><description>The function accepts activate commands.</description></entry>
             <entry value="8" name="CLIK_FUNCTION_FLAGS_DEACTIVATE"><description>The function accepts deactivate commands.</description></entry>
             <entry value="16" name="CLIK_FUNCTION_FLAGS_RESET"><description>The function accepts reset commands.</description></entry>
@@ -111,19 +113,37 @@
         </enum>
 
         <enum name="CLIK_FUNCTION_STATE">
-            <description>Indicates current state of a function.</description>
-            <entry value="0" name="CLIK_FUNCTION_STATE_UNKNOWN"><description>Function is in an unknown state</description></entry>
-            <entry value="1" name="CLIK_FUNCTION_STATE_UNAVAILABLE"><description>Function is not available for use.This would most often be due to a failure.</description></entry>
-            <entry value="2" name="CLIK_FUNCTION_STATE_NOT_READY"><description>Function is not ready to be used but should be able to enter the Ready state if conditions are met. For example, waiting for a GPS signal.</description></entry>
-            <entry value="3" name="CLIK_FUNCTION_STATE_READY"><description>Function is ready to be enabled</description></entry>
-            <entry value="4" name="CLIK_FUNCTION_STATE_ENABLED"><description>Function is enabled for further operation.</description></entry>
-            <entry value="5" name="CLIK_FUNCTION_STATE_ARMING"><description>Function is transitioning to an Armed state (May not be safe).</description></entry>
-            <entry value="6" name="CLIK_FUNCTION_STATE_ARMED"><description>Function is armed and ready to be activated.</description></entry>
-            <entry value="7" name="CLIK_FUNCTION_STATE_DISARMING"><description>Function is transitioning out of the Armed state (May not be safe).</description></entry>
-            <entry value="8" name="CLIK_FUNCTION_STATE_ACTIVATING"><description>Function activation is in progress.</description></entry>
-            <entry value="9" name="CLIK_FUNCTION_STATE_ACTIVE"><description>Function is active. A continuous function remains in this state until deactivation or failure.</description></entry>
-            <entry value="10" name="CLIK_FUNCTION_STATE_DEACTIVATING"><description>Function transitioning out of its active state.</description></entry>
-            <entry value="11" name="CLIK_FUNCTION_STATE_COMPLETED"><description>Function has completed its action. Typically upon exhaustion of resource</description></entry>
+            <description>Observed CLIK function-channel state.</description>
+            <entry value="0" name="CLIK_FUNCTION_STATE_UNKNOWN"><description>The function state is unknown or not reported.</description></entry>
+            <entry value="1" name="CLIK_FUNCTION_STATE_UNAVAILABLE"><description>The function is not available, for example because its consumable resource is exhausted.</description></entry>
+            <entry value="2" name="CLIK_FUNCTION_STATE_FAULTED"><description>The function has a fault that prevents its use.</description></entry>
+            <entry value="3" name="CLIK_FUNCTION_STATE_NOT_ACTIVATED"><description>The function is available but has not accepted the CLIK activate or selection command.</description></entry>
+            <entry value="4" name="CLIK_FUNCTION_STATE_ACTIVATED"><description>The function has accepted the CLIK activate or selection command and is waiting for any additional conditions.</description></entry>
+            <entry value="5" name="CLIK_FUNCTION_STATE_ARMING"><description>The function is transitioning toward its armed state, normally in response to the Safety Enable input and its internal interlocks.</description></entry>
+            <entry value="6" name="CLIK_FUNCTION_STATE_ARMED"><description>The function reports that it is physically armed. This is an observation and does not imply support for a command that arms it.</description></entry>
+            <entry value="7" name="CLIK_FUNCTION_STATE_FIRING"><description>The function is transitioning toward completion of its firing or execution action, normally in response to the Safety Execute input and its internal interlocks.</description></entry>
+            <entry value="8" name="CLIK_FUNCTION_STATE_FIRED"><description>The firing or execution action has completed.</description></entry>
+            <entry value="9" name="CLIK_FUNCTION_STATE_COMPLETED"><description>The requested non-firing operation has completed.</description></entry>
+            <entry value="10" name="CLIK_FUNCTION_STATE_FAILED"><description>The previous operation failed. This does not by itself establish whether a persistent function fault exists.</description></entry>
+        </enum>
+
+        <enum name="CLIK_PAYLOAD_CATALOGUE_RESULT">
+            <description>Result of a link-local CLIK payload catalogue transfer.</description>
+            <entry value="0" name="CLIK_PAYLOAD_CATALOGUE_RESULT_UNKNOWN"><description>The transfer result is unknown.</description></entry>
+            <entry value="1" name="CLIK_PAYLOAD_CATALOGUE_RESULT_COMPLETE"><description>All records for the requested immutable snapshot have been sent.</description></entry>
+            <entry value="2" name="CLIK_PAYLOAD_CATALOGUE_RESULT_UNAVAILABLE"><description>The payload cannot provide a catalogue.</description></entry>
+            <entry value="3" name="CLIK_PAYLOAD_CATALOGUE_RESULT_SUPERSEDED"><description>The catalogue changed during transfer. The platform must request a new snapshot.</description></entry>
+            <entry value="4" name="CLIK_PAYLOAD_CATALOGUE_RESULT_FAILED"><description>The payload could not complete the transfer.</description></entry>
+        </enum>
+
+        <enum name="CLIK_COMMISSIONING_RESULT">
+            <description>Result of a link-local CLIK payload component commissioning transaction.</description>
+            <entry value="0" name="CLIK_COMMISSIONING_RESULT_UNKNOWN"><description>The transaction result is unknown.</description></entry>
+            <entry value="1" name="CLIK_COMMISSIONING_RESULT_COMPLETE"><description>Every reported module accepted its assigned identity and the payload activated them atomically.</description></entry>
+            <entry value="2" name="CLIK_COMMISSIONING_RESULT_INVALID_REQUEST"><description>The transaction or payload boot identifier is invalid for the current payload instance.</description></entry>
+            <entry value="3" name="CLIK_COMMISSIONING_RESULT_INVALID_ASSIGNMENT"><description>An assigned system, component, or module identifier is invalid or duplicated.</description></entry>
+            <entry value="4" name="CLIK_COMMISSIONING_RESULT_INCOMPLETE"><description>The commit was received before every module had a valid assignment.</description></entry>
+            <entry value="5" name="CLIK_COMMISSIONING_RESULT_FAILED"><description>The payload could not activate an otherwise complete assignment.</description></entry>
         </enum>
 
         <!-- CLIK specific MAV_CMD entries added to those found in common.xml and military.xml-->
@@ -167,46 +187,62 @@
         </message>
 
         <message id="53902" name="CLIK_PAYLOAD_INFO">
-            <description>CLIK payload information.</description>
-            <field type="uint8_t" name="channel_id">Platform channel identifier this payload is mounted to</field>
+            <description>Describes the payload in one requested, immutable catalogue snapshot. The platform associates this record with the physical channel on which it was received; the payload does not report a platform-local channel identifier.</description>
+            <field type="uint64_t" name="payload_instance_id">Payload boot identifier reported during commissioning. It must equal CLIK_PAYLOAD_COMMISSIONING_INFO.payload_boot_id for the commissioned powered lifetime. It is a link-local change detector and is not the Generic Payload instance_epoch allocated by the platform.</field>
+            <field type="uint32_t" name="request_id">Nonzero opaque identifier copied from the CLIK_PAYLOAD_CATALOGUE_REQUEST being answered.</field>
+            <field type="uint32_t" name="catalogue_revision">Revision of this immutable payload catalogue snapshot within payload_instance_id. It starts at 1 and changes whenever any payload, module, or function descriptor changes.</field>
             <field type="uint8_t" name="payload_category" enum="PAYLOAD_CATEGORY">Broad category of the payload.</field>
             <field type="char[16]" name="label">Short name to show for payload. Needs to be zero terminated.</field>
             <field type="char[64]" name="description">Plain-language description of the payload. Needs to be zero terminated.</field>
-            <field type="uint16_t" name="module_count">Number of modules this payload implements. A module is defined as an entity with an independant MAVLink interface. A payload is required to have at least one base module which owns this message.</field>      
+            <field type="uint16_t" name="module_count">Number of module records in this snapshot. A module is an entity with an independent MAVLink component identity. Every payload has at least one base module.</field>
+            <field type="uint16_t" name="function_count">Total number of function records in this snapshot across all modules.</field>
             <field type="float" name="avg_power_draw" units="W" invalid="NaN">Average power consumption of payload in Watts</field>
             <field type="float" name="peak_power_draw" units="W" invalid="NaN">Peak power consumption of payload in Watts</field>
             <field type="uint16_t" name="peak_power_duration" units="ms">Duration of peak power consumption of payload in milliseconds</field>
             <field type="float" name="max_mass" units="g" invalid="NaN">Maximum weight in grams</field>
+            <field type="uint8_t" name="target_system">System ID of the platform component that requested this snapshot.</field>
+            <field type="uint8_t" name="target_component">Component ID of the platform component that requested this snapshot.</field>
         </message>
 
         <message id="53903" name="CLIK_PAYLOAD_MODULE_INFO">
-            <description>CLIK payload module information.</description>
-            <field type="uint8_t" name="channel_id">Platform channel identifier this payload module communicates through</field>
-            <field type="uint16_t" name="module_id">Module identifier. Modules within a payload always start at 1 and increment sequentially</field>
+            <description>Describes one module in a requested CLIK payload catalogue snapshot.</description>
+            <field type="uint64_t" name="payload_instance_id">Payload boot instance identifier copied from CLIK_PAYLOAD_INFO.</field>
+            <field type="uint32_t" name="request_id">Nonzero opaque identifier copied from the CLIK_PAYLOAD_CATALOGUE_REQUEST being answered.</field>
+            <field type="uint32_t" name="catalogue_revision">Catalogue revision copied from CLIK_PAYLOAD_INFO.</field>
+            <field type="uint16_t" name="module_id">Stable payload-local module identifier. Values start at 1 and are unique within payload_instance_id.</field>
             <field type="char[16]" name="label">Short name to show for module. Needs to be zero terminated.</field>
             <field type="uint32_t" name="service_flags" enum="CLIK_SERVICE_FLAGS">Optional services that a payload module may support.</field>
-            <field type="uint8_t" name="target_system">System ID of module</field>
-            <field type="uint8_t" name="target_component">Component ID of module</field>
-            <field type="uint16_t" name="function_count">Number of functions this module implements</field>
+            <field type="uint8_t" name="module_system_id">MAVLink system ID used by this module. This is descriptive and is not a routing target.</field>
+            <field type="uint8_t" name="module_component_id">MAVLink component ID used by this module. This is descriptive and is not a routing target.</field>
+            <field type="uint16_t" name="function_count">Number of function records owned by this module in the snapshot.</field>
+            <field type="uint8_t" name="target_system">System ID of the platform component that requested this snapshot.</field>
+            <field type="uint8_t" name="target_component">Component ID of the platform component that requested this snapshot.</field>
         </message>
 
         <message id="53904" name="CLIK_PAYLOAD_FUNCTION_INFO">
-            <description>CLIK payload function information.</description>
-            <field type="uint16_t" name="function_id" instance="true">Function identifier. Functions within a payload module always start at 1 and increment sequentially.</field>
+            <description>Describes one function in a requested CLIK payload catalogue snapshot. The platform maps the payload-local module_id and function_id pair to a manager-local Generic Payload function_id.</description>
+            <field type="uint64_t" name="payload_instance_id">Payload boot instance identifier copied from CLIK_PAYLOAD_INFO.</field>
+            <field type="uint32_t" name="request_id">Nonzero opaque identifier copied from the CLIK_PAYLOAD_CATALOGUE_REQUEST being answered.</field>
+            <field type="uint32_t" name="catalogue_revision">Catalogue revision copied from CLIK_PAYLOAD_INFO.</field>
+            <field type="uint16_t" name="module_id">Payload-local identifier of the module that owns this function.</field>
+            <field type="uint16_t" name="function_id" instance="true">Stable module-local function identifier. Values start at 1 and are unique within module_id and payload_instance_id.</field>
             <field type="uint16_t" name="function_type" enum="PAYLOAD_FUNCTION_TYPE">Standardized purpose of this function. Zero means unknown.</field>
             <field type="char[16]" name="label">Short name to show for function. Needs to be zero terminated.</field>
-            <field type="char[64]" name="description">Plain-language description of the payload. Needs to be zero terminated.</field>
+            <field type="char[64]" name="description">Plain-language description of the function. Needs to be zero terminated.</field>
             <field type="uint16_t" name="function_behavior" enum="CLIK_FUNCTION_BEHAVIOR">Indicates what explicitly defined behavior is implemented by this function. Zero means none.</field>
-            <field type="uint32_t" name="function_flags" enum="CLIK_FUNCTION_FLAGS">Optional features like commands or capabilties that a function can support.</field>
-            <field type="uint16_t" name="function_pattern" enum="CLIK_FUNCTION_PATTERN">Indicates what explicitly defined behavior is implemented by this function. Zero means none.</field>
+            <field type="uint32_t" name="function_flags" enum="CLIK_FUNCTION_FLAGS">Optional operations and capabilities supported by this function.</field>
+            <field type="uint16_t" name="function_pattern" enum="CLIK_FUNCTION_PATTERN">Activation pattern implemented by this function. Zero means unknown.</field>
+            <field type="uint8_t" name="target_system">System ID of the platform component that requested this snapshot.</field>
+            <field type="uint8_t" name="target_component">Component ID of the platform component that requested this snapshot.</field>
         </message>
 
         <message id="53905" name="CLIK_PAYLOAD_STATUS">
             <description>CLIK payload state.</description>
+            <field type="uint64_t" name="payload_instance_id">Payload boot instance identifier from the current CLIK payload catalogue.</field>
             <field type="uint32_t" name="time_boot_ms" units="ms">Timestamp (time since boot).</field>
-            <field type="uint16_t" name="health" enum"CLIK_PAYLOAD_HEALTH">Current health of the payload</field>
-            <field type="uint8_t" name="safety_enable" enum="CLIK_SAFETY">State of safety enable signal</field>
-            <field type="uint8_t" name="safety_execute" enum="CLIK_SAFETY">State of safety execute signal</field>
+            <field type="uint16_t" name="health" enum="CLIK_PAYLOAD_HEALTH">Current health of the payload</field>
+            <field type="uint8_t" name="safety_enable" enum="CLIK_SAFETY_STATE">State of safety enable signal</field>
+            <field type="uint8_t" name="safety_execute" enum="CLIK_SAFETY_STATE">State of safety execute signal</field>
             <field type="float" name="mass" units="kg">Current payload mass in kilograms.</field>
             <field type="int16_t" name="cg_offset_x" units="mm">Current center of gravity offset along +X axis in millimeters.</field>
             <field type="int16_t" name="cg_offset_y" units="mm">Current center of gravity offset along +Y axis in millimeters.</field>
@@ -217,27 +253,31 @@
             <field type="int32_t" name="inertia_xy" units="gcm^2">Ixy of the Inertial Tensor matrix.</field>
             <field type="int32_t" name="inertia_xz" units="gcm^2">Ixz of the Inertial Tensor matrix.</field>
             <field type="int32_t" name="inertia_yz" units="gcm^2">Iyz of the Inertial Tensor matrix.</field>
+            <field type="uint8_t" name="target_system">System ID of the platform Payload Manager that consumes this report.</field>
+            <field type="uint8_t" name="target_component">Component ID of the platform Payload Manager that consumes this report.</field>
         </message>
 
         <message id="53906" name="CLIK_PAYLOAD_FUNCTION_STATUS">
             <description>CLIK payload function state.</description>
+            <field type="uint64_t" name="payload_instance_id">Payload boot instance identifier from the current CLIK payload catalogue.</field>
             <field type="uint32_t" name="time_boot_ms" units="ms">Timestamp (time since boot).</field>
-            <field type="uint8_t" name="channel_id">Platform channel identifier the payload module which owns this function communicates through</field>
             <field type="uint16_t" name="module_id">Module identifier which owns this function</field>
             <field type="uint16_t" name="function_id">Identifier of this function</field>
-            <field type="uint16_t" name="state" enum"CLIK_FUNCTION_STATE">Current function state</field>
-            <field type="uint8_t" name="safety_enable" enum="CLIK_SAFETY">State of safety enable signal</field>
-            <field type="uint8_t" name="safety_execute" enum="CLIK_SAFETY">State of safety execute signal</field>
+            <field type="uint16_t" name="state" enum="CLIK_FUNCTION_STATE">Current function state</field>
+            <field type="uint8_t" name="safety_enable" enum="CLIK_SAFETY_STATE">State of safety enable signal</field>
+            <field type="uint8_t" name="safety_execute" enum="CLIK_SAFETY_STATE">State of safety execute signal</field>
+            <field type="uint8_t" name="target_system">System ID of the platform Payload Manager that consumes this report.</field>
+            <field type="uint8_t" name="target_component">Component ID of the platform Payload Manager that consumes this report.</field>
             <!-- Ideas: Arm Inhibits; Fire Inhibits. Bitmasked values indicating what is preventing a function from arming/activating. Behavior defined.-->
         </message>
 
         <message id="53907" name="CLIK_PLATFORM_STATUS">
             <description>CLIK Platform status data.</description>
             <field type="uint32_t" name="time_boot_ms" units="ms">Timestamp (time since boot).</field>
-            <field type="uint8_t" name="safety_enable" enum="CLIK_SAFETY">State of safety enable signal</field>
-            <field type="uint8_t" name="safety_execute" enum="CLIK_SAFETY">State of safety execute signal</field>
+            <field type="uint8_t" name="safety_enable" enum="CLIK_SAFETY_STATE">State of safety enable signal</field>
+            <field type="uint8_t" name="safety_execute" enum="CLIK_SAFETY_STATE">State of safety execute signal</field>
             <field type="float" name="voltage_in" units="V" invalid="NaN">Voltage measurement as received from platform</field>
-            <field type="float" name="current_in" units="V" invalid="NaN">Current measured as received from platform</field>
+            <field type="float" name="current_in" units="A" invalid="NaN">Current measured as received from platform</field>
             <field type="float" name="voltage_out" units="V" invalid="NaN">Voltage measurement as supplied to CLIK Payload(s)</field>
             <field type="float" name="current_out" units="A" invalid="NaN">Current measured supplied to CLIK Payload(s)</field>
             <field type="uint8_t" name="payloads_connected">Number of Payloads currently connected</field>
@@ -246,22 +286,22 @@
 
         <message id="53908" name="CLIK_PLATFORM_CHAN_STATUS">
             <description>CLIK Platform Channel status data.</description>
-            <field type="uint8_t" name="chan_id" instance="true">Platform channel identifier</field>
-            <field type="uint8_t" name="safety_enable" enum="CLIK_SAFETY">State of safety enable signal</field>
-            <field type="uint8_t" name="safety_execute" enum="CLIK_SAFETY">State of safety execute signal</field>
+            <field type="uint8_t" name="channel_id" instance="true">Platform channel identifier</field>
+            <field type="uint8_t" name="safety_enable" enum="CLIK_SAFETY_STATE">State of safety enable signal</field>
+            <field type="uint8_t" name="safety_execute" enum="CLIK_SAFETY_STATE">State of safety execute signal</field>
             <field type="float" name="voltage_out" units="V" invalid="NaN">Voltage measured on output of the channel</field>
             <field type="float" name="current_limit" units="A" invalid="NaN">Indicates the configured current limit in Amps</field>
             <field type="float" name="current_out" units="A" invalid="NaN">Current measured on output of the channel</field>
             <field type="uint8_t" name="payload_comm_state" enum="CLIK_PLATFORM_CHAN_PAYLOAD_STATE">Indicates if a payload is detected and what its state is</field>
             <field type="uint8_t" name="payload_power_state" enum="CLIK_POWER_STATE">State of output power circuit</field>
-            
+
         </message>
 
         <message id="53909" name="SAFETY_STATUS">
             <description>CLIK Safety device status data.</description>
             <field type="uint32_t" name="time_boot_ms" units="ms">Timestamp (time since boot).</field>
-            <field type="uint8_t" name="safety_enable" enum="CLIK_SAFETY">State of safety enable signal</field>
-            <field type="uint8_t" name="safety_execute" enum="CLIK_SAFETY">State of safety execute signal</field>
+            <field type="uint8_t" name="safety_enable" enum="CLIK_SAFETY_STATE">State of safety enable signal</field>
+            <field type="uint8_t" name="safety_execute" enum="CLIK_SAFETY_STATE">State of safety execute signal</field>
             <field type="uint8_t" name="operator_ack_requested">0: Not requested, 1: Requested</field>
             <field type="uint8_t" name="operator_ack_provider">0: Not requested, 1: Requested</field>
             <field type="uint8_t" name="fail_safe_values">0: Not activated, 1: Activated</field>
@@ -290,8 +330,77 @@
             <field type="uint8_t" name="flags" enum="CLIK_SAFETY_FLAGS_OUT">Safety flags</field>
             <field type="uint32_t[3]" name="spdu_id">Calculated values used to determine safety data came from the correct Safety Provider.</field>
             <field type="uint32_t" name="safety_consumer_id">Identifier of the Safety Consumer.</field>
-            <field type="uint32_t" name="monitoring_number">Response back to Consumer with recieved monitoring number.</field>
+            <field type="uint32_t" name="monitoring_number">Response back to Consumer with received monitoring number.</field>
             <field type="uint32_t" name="crc">Cyclic redundancy check.</field>
+        </message>
+
+        <message id="53913" name="CLIK_PAYLOAD_CATALOGUE_REQUEST">
+            <description>Requests one immutable catalogue snapshot from the base module of a CLIK payload. The request is sent on the payload's dedicated physical channel after the platform discovers the base module through HEARTBEAT and COMPONENT_INFORMATION_BASIC.</description>
+            <field type="uint32_t" name="request_id">Nonzero opaque transfer identifier allocated by the platform. A retry of the same transfer uses the same value; a new transfer uses a new value.</field>
+            <field type="uint8_t" name="target_system">System ID of the payload base module.</field>
+            <field type="uint8_t" name="target_component">Component ID of the payload base module.</field>
+        </message>
+
+        <message id="53914" name="CLIK_PAYLOAD_CATALOGUE_STATUS">
+            <description>Completes or terminates a requested CLIK payload catalogue transfer. COMPLETE is sent only after every record in the immutable snapshot has been sent. The platform commits the snapshot only when the identifiers and counts match and every referenced record is present.</description>
+            <field type="uint64_t" name="payload_instance_id">Payload boot instance identifier used by every record in this transfer. Zero when no instance could be reported.</field>
+            <field type="uint32_t" name="request_id">Opaque identifier copied from CLIK_PAYLOAD_CATALOGUE_REQUEST.</field>
+            <field type="uint32_t" name="catalogue_revision">Catalogue revision used by every record in this transfer. Zero when no revision could be reported.</field>
+            <field type="uint16_t" name="module_count">Number of module records in the transfer.</field>
+            <field type="uint16_t" name="function_count">Total number of function records in the transfer.</field>
+            <field type="uint8_t" name="result" enum="CLIK_PAYLOAD_CATALOGUE_RESULT">Transfer result.</field>
+            <field type="uint8_t" name="target_system">System ID of the platform component that requested this snapshot.</field>
+            <field type="uint8_t" name="target_component">Component ID of the platform component that requested this snapshot.</field>
+        </message>
+
+        <message id="53915" name="CLIK_PAYLOAD_COMMISSIONING_REQUEST">
+            <description>Starts or retries a link-local component commissioning transaction on one physical payload channel. Only the payload base module handles this message. A base module still using the fixed bootstrap identity responds with CLIK_PAYLOAD_COMMISSIONING_INFO. A base module that already completed the same transaction responds with CLIK_PAYLOAD_COMMISSIONING_STATUS. This message is never routed off the physical payload channel.</description>
+            <field type="uint32_t" name="transaction_id">Nonzero opaque transaction identifier allocated by the platform. Retries of the same transaction retain this value.</field>
+        </message>
+
+        <message id="53916" name="CLIK_PAYLOAD_COMMISSIONING_INFO">
+            <description>Reports the number of independently addressable MAVLink modules that require component identities. The payload base module sends this from the fixed bootstrap identity in response to CLIK_PAYLOAD_COMMISSIONING_REQUEST.</description>
+            <field type="uint64_t" name="payload_boot_id">Nonzero payload-generated identifier that changes whenever the base module restarts.</field>
+            <field type="uint32_t" name="transaction_id">Transaction identifier copied from CLIK_PAYLOAD_COMMISSIONING_REQUEST.</field>
+            <field type="uint16_t" name="module_count">Number of module assignments required. Module identifiers are the contiguous values 1 through module_count; module 1 is the base module.</field>
+            <field type="uint8_t" name="target_system">System ID of the platform component that started this transaction.</field>
+            <field type="uint8_t" name="target_component">Component ID of the platform component that started this transaction.</field>
+        </message>
+
+        <message id="53917" name="CLIK_PAYLOAD_COMPONENT_ASSIGNMENT">
+            <description>Stages one module identity in a link-local commissioning transaction. Records may be duplicated or received out of order. The payload does not use any staged identity until a valid CLIK_PAYLOAD_COMMISSIONING_COMMIT is received.</description>
+            <field type="uint64_t" name="payload_boot_id">Payload boot identifier copied from CLIK_PAYLOAD_COMMISSIONING_INFO.</field>
+            <field type="uint32_t" name="transaction_id">Active commissioning transaction identifier.</field>
+            <field type="uint16_t" name="module_id">Payload-local module identifier to assign. Values are 1 through the reported module_count.</field>
+            <field type="uint32_t" name="assigned_system_id">MAVLink system ID the module will use after commit. Zero is invalid. Values above 255 require the MAVLink-M extended-system-ID header.</field>
+            <field type="uint8_t" name="assigned_component_id">MAVLink component ID the module will use after commit. Zero is invalid and component IDs must be unique within assigned_system_id.</field>
+        </message>
+
+        <message id="53918" name="CLIK_PAYLOAD_COMMISSIONING_COMMIT">
+            <description>Requests atomic activation of every staged module identity. The base module rejects an incomplete or inconsistent mapping without changing any active identity. Repeating a successfully completed commit is idempotent and causes the base module to resend its completion status from its assigned identity.</description>
+            <field type="uint64_t" name="payload_boot_id">Payload boot identifier copied from CLIK_PAYLOAD_COMMISSIONING_INFO.</field>
+            <field type="uint32_t" name="transaction_id">Active commissioning transaction identifier.</field>
+            <field type="uint16_t" name="assignment_count">Number of assignments the platform sent. It must equal the module_count reported by the payload.</field>
+        </message>
+
+        <message id="53919" name="CLIK_PAYLOAD_COMMISSIONING_STATUS">
+            <description>Reports the terminal result of a commissioning commit. A COMPLETE status is sent by module 1 from its newly assigned source identity. The platform does not route or catalogue the payload until this source identity and the transaction fields match the committed assignment.</description>
+            <field type="uint64_t" name="payload_boot_id">Payload boot identifier for this transaction.</field>
+            <field type="uint32_t" name="transaction_id">Commissioning transaction identifier.</field>
+            <field type="uint16_t" name="module_count">Number of module identities included in the transaction.</field>
+            <field type="uint8_t" name="result" enum="CLIK_COMMISSIONING_RESULT">Terminal transaction result.</field>
+            <field type="uint8_t" name="target_system">System ID of the platform component that started this transaction.</field>
+            <field type="uint8_t" name="target_component">Component ID of the platform component that started this transaction.</field>
+        </message>
+
+        <message id="53920" name="CLIK_PAYLOAD_CATALOGUE_CHANGED">
+            <description>Announces that the active payload catalogue changed after the platform committed its previous snapshot. Module 1 sends this from its commissioned identity, targeted to the PIM, and repeats it until the PIM responds with CLIK_PAYLOAD_CATALOGUE_REQUEST. The announcement is not a catalogue record and does not modify the active snapshot by itself. A change in module_count is a topology change that requires payload restart and component recommissioning.</description>
+            <field type="uint64_t" name="payload_instance_id">Commissioned payload boot identifier matching the active catalogue and CLIK_PAYLOAD_COMMISSIONING_INFO.payload_boot_id.</field>
+            <field type="uint32_t" name="catalogue_revision">New nonzero catalogue revision. Revisions increase strictly within one payload_instance_id and do not wrap during a powered lifetime.</field>
+            <field type="uint16_t" name="module_count">Number of independently addressable modules in the new snapshot. It must equal the commissioned module count; a different value requires restart and recommissioning.</field>
+            <field type="uint16_t" name="function_count">Total number of function records in the new snapshot.</field>
+            <field type="uint8_t" name="target_system">System ID of the PIM Payload Manager that owns this connector.</field>
+            <field type="uint8_t" name="target_component">Component ID of the PIM Payload Manager that owns this connector.</field>
         </message>
 
     </messages>
